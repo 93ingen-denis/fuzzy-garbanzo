@@ -371,7 +371,7 @@ body.sizing iframe{pointer-events:none}
 <section class="win" id="camWin"><div class="bar"><i class="box"></i><h2>9 · Webcam · <span id="camName">Tokyo</span></h2></div><div class="pane">
 <div class="cam" id="camBox"><div class="tag" id="camTag">TOKYO</div><iframe id="camFrame" title="Live webcam" allow="autoplay; fullscreen" allowfullscreen hidden style="position:absolute;inset:0;width:100%;height:100%;border:0;background:#000"></iframe></div>
 <p class="note" id="camInfo"></p>
-<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="kbtn" id="camPrev">&lt; Prev</button><button class="kbtn" id="camNext">Next &gt;</button></div></div><div class="stamp"><span>Rotates every 5 min · build 28 Nov-e</span><span id="camCount"></span></div></section>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="kbtn" id="camPrev">&lt; Prev</button><button class="kbtn" id="camNext">Next &gt;</button></div></div><div class="stamp"><span>Rotates every 5 min · build 28 Nov-g</span><span id="camCount"></span></div></section>
 </main>
 <script>
 (function(){
@@ -409,7 +409,7 @@ var Q=["“Life finds a way.” (Jurassic Park)","Theme of Jurassic Park: comple
 var hr=Math.floor(Date.now()/36e5);$('dino').textContent=D[hr%D.length];$('mc').textContent=Q[hr%Q.length];
 function yt(id){return 'https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&mute=1&playsinline=1&rel=0'}
 function ytLive(ch){return 'https://www.youtube-nocookie.com/embed/live_stream?channel='+ch+'&autoplay=1&mute=1&playsinline=1&rel=0'}
-var camsrc=[["Paris · Eiffel Tower","https://vision-environnement.com/live/player/V3/pariscese.php"],["Montpellier · Pont Zuccarelli","https://pv.viewsurf.com/788/Montpellier-Mairie-Pont-Jean-Zuccarelli?wmode=transparent"],["Tokyo · Ariake Junction","https://www.vision-environnement.com/live/player/tokyo-ariake-junction0.php"],["Tokyo · Kabukicho","https://www.vision-environnement.com/live/player/kabuchico0.php"],["Germany · Bad Salzungen Stork Nest","https://www.vision-environnement.com/live/player/badsalzungen0.php"],["Spain · Lloret de Mar","https://www.vision-environnement.com/live/player/lloret0.php"]];
+var camsrc=[["Paris · Eiffel Tower","https://vision-environnement.com/live/player/V3/pariscese.php"],["Montpellier · Pont Zuccarelli","https://pv.viewsurf.com/788/Montpellier-Mairie-Pont-Jean-Zuccarelli?wmode=transparent"],["Tokyo · Ariake Junction","https://www.vision-environnement.com/live/player/tokyo-ariake-junction0.php"],["Tokyo · Kabukicho","https://www.vision-environnement.com/live/player/kabuchico0.php"],["Germany · Bad Salzungen Stork Nest","https://www.vision-environnement.com/live/player/badsalzungen0.php"],["Spain · Lloret de Mar","https://www.vision-environnement.com/live/player/lloret0.php"],["Portugal · Lisbon","https://www.vision-environnement.com/live/player/lisbonne20.php"]];
 var ci=0,cnext=Date.now()+3e5;
 function cshow(){var c=camsrc[ci],n=camsrc[(ci+1)%camsrc.length],f=$('camFrame');f.src=c[1];f.hidden=false;$('camName').textContent=c[0];$('camTag').innerHTML=c[0].toUpperCase()+'<br>LIVE CAM '+(ci+1)+'/'+camsrc.length;$('camInfo').textContent='Next: '+n[0]+'. Black picture? Press Next.'}
 function cgo(d){ci=(ci+d+camsrc.length)%camsrc.length;cnext=Date.now()+3e5;cshow()}
@@ -528,10 +528,24 @@ function resolve(lat,lon,cc){
 }
 function ipFallback(){
   fetch('https://ipwho.is/').then(function(r){return r.json()}).then(function(j){
-    if(j&&j.latitude!=null){setPlace(j.latitude,j.longitude,j.city||j.region||'Your area',j.country_code);$('nwNote').textContent='Approximate location (from your network). Allow location access for precision.'}
+    if(j&&j.latitude!=null){setPlace(j.latitude,j.longitude,j.city||j.region||'Your area',j.country_code);$('nwNote').textContent='Approximate location (from your network, can be wrong). Click the city name to set yours.'}
   }).catch(function(){$('nwList').innerHTML='<li>Location unavailable.</li>'});
 }
+function savedCity(){try{return JSON.parse(localStorage.getItem('ingen-city')||'null')}catch(e){return null}}
+function useSaved(c){setPlace(c.lat,c.lon,c.name,c.cc);$('nwNote').textContent='City set manually: '+c.name+' · click the city name (menu bar) to change or clear it.'}
+function pickCity(){
+  var q=prompt('Type your city (leave empty to go back to automatic location):',(savedCity()||{}).name||'');
+  if(q===null)return;q=q.trim();
+  if(!q){try{localStorage.removeItem('ingen-city')}catch(e){}locate();return}
+  fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&name='+encodeURIComponent(q)).then(function(r){return r.json()}).then(function(j){
+    var r=j&&j.results&&j.results[0];if(!r){alert('City not found: '+q);return}
+    var c={name:r.name,lat:r.latitude,lon:r.longitude,cc:r.country_code||'FR'};
+    try{localStorage.setItem('ingen-city',JSON.stringify(c))}catch(e){}useSaved(c);
+  }).catch(function(){alert('Could not look up the city (no connection?).')});
+}
+['menuLoc','wxPlace','nwPlace'].forEach(function(i){var e=$(i);e.style.cursor='pointer';e.title='Click to set your city';e.onclick=pickCity});
 function locate(){
+  var sc=savedCity();if(sc){useSaved(sc);return}
   $('nwPlace').textContent='locating…';
   if(!navigator.geolocation){ipFallback();return}
   navigator.geolocation.getCurrentPosition(function(p){resolve(p.coords.latitude,p.coords.longitude)},ipFallback,{maximumAge:6e5,timeout:10000});
