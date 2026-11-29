@@ -372,7 +372,7 @@ body.sizing iframe{pointer-events:none}
 <section class="win" id="camWin"><div class="bar"><i class="box"></i><h2>9 · Webcam · <span id="camName">Tokyo</span></h2></div><div class="pane">
 <div class="cam" id="camBox"><div class="tag" id="camTag">TOKYO</div><iframe id="camFrame" title="Live webcam" allow="autoplay; fullscreen" allowfullscreen hidden style="position:absolute;inset:0;width:100%;height:100%;border:0;background:#000"></iframe></div>
 <p class="note" id="camInfo"></p>
-<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="kbtn" id="camPrev">&lt; Prev</button><button class="kbtn" id="camNext">Next &gt;</button></div></div><div class="stamp"><span>Rotates every 5 min · build 29 Nov-a</span><span id="camCount"></span></div></section>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="kbtn" id="camPrev">&lt; Prev</button><button class="kbtn" id="camNext">Next &gt;</button></div></div><div class="stamp"><span>Rotates every 5 min · build 29 Nov-c</span><span id="camCount"></span></div></section>
 </main>
 <script>
 (function(){
@@ -441,7 +441,7 @@ function getFeed(rss,ttl){
   function wait(ms){return new Promise(function(r){setTimeout(r,ms)})}
   var job=feedQ.then(function(){return once().catch(function(){return wait(3000).then(once)})}).then(function(items){
     items=items.map(function(x,i){x.i=i;return x}).sort(function(a,b){return (b.ts-a.ts)||(a.i-b.i)});
-    rssCache[rss]={t:Date.now(),items:items};return items},function(e){if(c)return c.items;throw e});
+    rssCache[rss]={t:Date.now(),items:items};return items},function(e){if(c){c.items.stale=c.t;return c.items}throw e});
   feedQ=job.catch(function(){}).then(function(){return wait(600)});
   return job;
 }
@@ -463,7 +463,7 @@ function fList(items,srcText,live){
     ul.appendChild(li)});
   p.appendChild(ul);$('hd').textContent=srcText+' · updated '+hms()+(live?' · live, every minute':'');
 }
-function fShow(silent){
+function fShow(silent){now=new Date();
   var f=FEEDS[fi],id=++fseq;$('fName').textContent=f.name;if(!silent||!$('hist').querySelector('li'))fMsg('Loading…');
   if(f.q){
     var rss='https://news.google.com/rss/search?q='+encodeURIComponent(f.q)+'&hl=en-US&gl=US&ceid=US:en';
@@ -503,7 +503,7 @@ function setPlace(lat,lon,place,cc){
   $('wxMap').src='https://embed.windy.com/embed2.html?lat='+la+'&lon='+lo+'&detailLat='+la+'&detailLon='+lo+'&zoom=9&level=surface&overlay=radar&product=radar&menu=&message=true&marker=true&calendar=now&type=map&location=coordinates&metricWind=km%2Fh&metricTemp=%C2%B0C&radarRange=-1';
   $('wxLink').href='https://www.windy.com/'+la+'/'+lo;
   var c=(cc||'fr').toUpperCase(),fr=c==='FR',hl=fr?'fr':'en',q=encodeURIComponent(place),
-      ce=fr?'FR:fr':c+':en',rss='https://news.google.com/rss/search?q='+q+'&hl='+hl+'&gl='+c+'&ceid='+ce;
+      ce=fr?'FR:fr':c+':en',rss='https://news.google.com/rss/search?q='+q+'+when:1d&hl='+hl+'&gl='+c+'&ceid='+ce;
   $('nwLink').href='https://news.google.com/search?q='+q+'&hl='+hl+'&gl='+c+'&ceid='+ce;
   $('nwSrc').textContent='Google News · '+place;
   lastNews={rss:rss,place:place};loadNews(false);
@@ -517,7 +517,8 @@ function loadNews(silent){
     items.filter(function(it){return /^https?:\/\//.test(it.link)}).slice(0,6).forEach(function(it){
       var li=document.createElement('li'),a=document.createElement('a');
       a.href=it.link;a.target='_blank';a.rel='noopener';a.textContent=it.title;li.appendChild(a);var ag=agoSpan(it.ts);if(ag)li.appendChild(ag);ul.appendChild(li)});
-    $('nwNote').textContent='Updated '+hms()+' · live: refreshes every 2 min · follows your device location.';
+    var top=items.length?items[0].ts:0,old=top&&Date.now()-top>36e5*30;
+    $('nwNote').textContent=items.stale?'Offline: showing headlines saved at '+new Date(items.stale).toTimeString().slice(0,8)+' · retrying every 2 min.':'Checked '+hms()+' · refreshes every 2 min'+(top?' · newest headline '+ago(top):'')+(old?' · \u26a0 nothing newer exists for this city, try another city name':'');
   }).catch(function(){if(silent&&ul.querySelector('li a'))return;ul.innerHTML='<li>Could not load headlines for '+place.replace(/[<&]/g,'')+'.</li>';$('nwNote').textContent='Feed unavailable: use the button below.'});
 }
 setInterval(function(){if(!document.hidden)loadNews(true)},12e4);
