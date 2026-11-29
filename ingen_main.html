@@ -333,9 +333,10 @@ body.sizing,body.sizing .rsz{cursor:nwse-resize;user-select:none}
 body.sizing iframe{pointer-events:none}
 </style>
 <style id="agofx">#nwList .ago,#hist .ago{font-size:12px;color:var(--muted);white-space:nowrap}</style>
+<style id="mp3css">.mp3{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}.mp3 .mbtn{padding:0 5px}#mp3Vol{width:70px;height:14px;accent-color:var(--ink);margin:0 4px}.mp3t{max-width:150px;overflow:hidden;text-overflow:ellipsis;font-weight:400;font-size:12px}@media (max-width:640px){.mp3t{max-width:90px}#mp3Vol{width:50px}}</style>
 <style id="mbfix">@media (max-width:640px){html,body{overflow-x:hidden}.menubar{height:auto!important;position:sticky}.menubar .in{flex-wrap:wrap!important;height:auto!important;padding-top:2px;padding-bottom:2px;row-gap:2px}.menubar .items{flex-wrap:wrap!important;flex:1 1 100%;order:3;height:auto!important;overflow:visible!important}.menubar .mbtn,.menubar .items>*{white-space:nowrap}.menubar .clock{margin-left:auto}}</style>
 </head><body>
-<header class="menubar"><div class="in"><span class="app">INGEN</span><nav class="items" id="menus" aria-label="Menus"></nav><a class="mbtn" href="ingen_lib.html" title="Jurassic Park e-book and YouTube">Library</a><a class="mbtn" href="ingen_lang.html" title="Japanese, German, Spanish and Portuguese">Languages Lab</a><a class="mbtn" href="ingen_disk.html" title="Hard disk: files on this site">Hard Disk</a><button type="button" class="mbtn" id="radio" aria-pressed="false" title="Play or stop BBC World Service live radio">&#9835; BBC News</button><span class="rst" id="radioSt" role="status"></span><span class="loc" id="menuLoc"></span><span class="clock" id="menuClock">&nbsp;</span></div></header>
+<header class="menubar"><div class="in"><span class="app">INGEN</span><nav class="items" id="menus" aria-label="Menus"></nav><a class="mbtn" href="ingen_lib.html" title="Jurassic Park e-book and YouTube">Library</a><a class="mbtn" href="ingen_lang.html" title="Japanese, German, Spanish and Portuguese">Languages Lab</a><a class="mbtn" href="ingen_disk.html" title="Hard disk: files on this site">Hard Disk</a><button type="button" class="mbtn" id="radio" aria-pressed="false" title="Play or stop BBC World Service live radio">&#9835; BBC News</button><span class="rst" id="radioSt" role="status"></span><span class="mp3" id="mp3" role="group" aria-label="MP3 player"><button type="button" class="mbtn" id="mp3Open" title="Choose MP3 files from your computer">&#9835; MP3</button><button type="button" class="mbtn" id="mp3Prev" title="Previous track">&#9198;&#xFE0E;</button><button type="button" class="mbtn" id="mp3Play" title="Play / Pause" aria-pressed="false">&#9654;&#xFE0E;</button><button type="button" class="mbtn" id="mp3Next" title="Next track">&#9197;&#xFE0E;</button><input type="range" id="mp3Vol" min="0" max="100" value="70" title="Volume" aria-label="Volume"><span class="mp3t" id="mp3Name">no file</span><input type="file" id="mp3File" accept="audio/*,.mp3" multiple hidden></span><span class="loc" id="menuLoc"></span><span class="clock" id="menuClock">&nbsp;</span></div></header>
 <div class="win brand"><div class="bar"><i class="box"></i><h2>InGen · Control Room</h2></div><div class="row">
 <div class="logo">InGen<small>BIOENGINEERING</small></div>
 <h1>INGEN Surveillance System<small>Ah ah ah! You didn’t say the magic word!</small></h1>
@@ -371,7 +372,7 @@ body.sizing iframe{pointer-events:none}
 <section class="win" id="camWin"><div class="bar"><i class="box"></i><h2>9 · Webcam · <span id="camName">Tokyo</span></h2></div><div class="pane">
 <div class="cam" id="camBox"><div class="tag" id="camTag">TOKYO</div><iframe id="camFrame" title="Live webcam" allow="autoplay; fullscreen" allowfullscreen hidden style="position:absolute;inset:0;width:100%;height:100%;border:0;background:#000"></iframe></div>
 <p class="note" id="camInfo"></p>
-<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="kbtn" id="camPrev">&lt; Prev</button><button class="kbtn" id="camNext">Next &gt;</button></div></div><div class="stamp"><span>Rotates every 5 min · build 28 Nov-g</span><span id="camCount"></span></div></section>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="kbtn" id="camPrev">&lt; Prev</button><button class="kbtn" id="camNext">Next &gt;</button></div></div><div class="stamp"><span>Rotates every 5 min · build 29 Nov-a</span><span id="camCount"></span></div></section>
 </main>
 <script>
 (function(){
@@ -679,6 +680,27 @@ window.INGENWIN={
   shutAll:function(v){wins.forEach(function(w,i){rec(i).c=v;paint(w,i)});save()},
   reset:function(){st={};dflt();wins.forEach(function(w,i){paint(w,i);w.style.zIndex=''});z=10;save()}
 };
+})();
+
+/* MP3 player (menu bar): pick files, play/pause, prev/next, volume */
+(function(){
+var $=function(i){return document.getElementById(i)};
+var a=new Audio(),list=[],i=0,V=$('mp3Vol'),P=$('mp3Play'),N=$('mp3Name');
+try{var sv=localStorage.getItem('ingen-mp3vol');if(sv!==null)V.value=sv}catch(e){}
+a.volume=V.value/100;
+function ui(){var on=!a.paused;P.innerHTML=on?'&#10074;&#10074;':'&#9654;&#xFE0E;';P.setAttribute('aria-pressed',on)}
+function load(n,play){if(!list.length)return;i=(n+list.length)%list.length;a.src=list[i].url;N.textContent=(i+1)+'/'+list.length+' · '+list[i].name;N.title=list[i].name;if(play)go()}
+function go(){var r=$('radio');if(r&&r.getAttribute('aria-pressed')==='true')r.click();a.play().catch(function(){N.textContent='Cannot play this file'});}
+$('mp3Open').onclick=function(){$('mp3File').click()};
+$('mp3File').onchange=function(){var fs=[].slice.call(this.files).filter(function(f){return /audio|mpeg|mp3/i.test(f.type)||/\.(mp3|m4a|wav|ogg|aac|flac)$/i.test(f.name)});
+  if(!fs.length)return;list.forEach(function(x){URL.revokeObjectURL(x.url)});
+  list=fs.map(function(f){return{name:f.name.replace(/\.[^.]+$/,''),url:URL.createObjectURL(f)}});load(0,true);this.value=''};
+P.onclick=function(){if(!list.length){$('mp3File').click();return}a.paused?go():a.pause()};
+$('mp3Next').onclick=function(){load(i+1,!a.paused||true)};
+$('mp3Prev').onclick=function(){if(a.currentTime>3){a.currentTime=0}else load(i-1,true)};
+V.oninput=function(){a.volume=V.value/100;try{localStorage.setItem('ingen-mp3vol',V.value)}catch(e){}};
+a.onplay=a.onpause=ui;a.onended=function(){load(i+1,true)};
+var rb=$('radio');if(rb)rb.addEventListener('click',function(){setTimeout(function(){if(rb.getAttribute('aria-pressed')==='true'&&!a.paused)a.pause()},0)});
 })();
 </script>
 </body></html>
