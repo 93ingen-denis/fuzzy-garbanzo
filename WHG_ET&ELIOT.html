@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<title>ET PHONE HOME</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;background:#0b1020;color:#eef;font-family:system-ui,sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+canvas{display:block}
+#hud{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0px);padding:10px 14px;display:flex;justify-content:space-between;gap:10px;pointer-events:none;font-size:18px;text-shadow:0 1px 3px #000}
+.it{opacity:.25;margin-right:8px;transition:.3s}.it.on{opacity:1}
+#msg{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);text-align:center;font-size:17px;pointer-events:none;text-shadow:0 1px 4px #000;padding:0 12px}
+#ov{position:fixed;z-index:5;inset:0;background:rgba(5,8,20,.82);display:flex;align-items:center;justify-content:center;text-align:center;padding:20px}
+#ov div{max-width:460px;margin:auto}
+h1{margin:0 0 10px;font-size:26px}p{line-height:1.5;margin:8px 0}
+button{background:#ffb84d;border:0;border-radius:10px;padding:12px 26px;font-size:18px;font-weight:700;cursor:pointer;margin-top:10px}
+kbd{background:#223;border-radius:4px;padding:1px 6px}
+#mu{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);padding:6px 10px;font-size:18px;margin:0;background:#223;color:#fff;opacity:.85}
+#jb{position:fixed;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);display:none;pointer-events:none}
+#jk{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.5)}
+#hb{display:none;position:fixed;right:18px;bottom:calc(env(safe-area-inset-bottom,0px) + 70px);width:84px;height:84px;border-radius:50%;padding:0;margin:0;font-size:15px;background:rgba(255,184,77,.85)}
+#fade{position:fixed;inset:0;background:#000;opacity:0;transition:opacity 1s;pointer-events:none;z-index:3}
+#chap{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;z-index:4;pointer-events:none}
+#chap small{letter-spacing:.4em;color:#ffb84d;font-size:16px}#chap h2{margin:6px 0;font-size:44px;font-weight:300;letter-spacing:.08em}
+#sk{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 12px);padding:6px 12px;font-size:14px;margin:0;background:#223;color:#fff;opacity:.7}
+</style></head><body>
+<div id="hud"><div id="inv"><span class="it" id="i0">🚲</span><span class="it" id="i1">☂️</span><span class="it" id="i2">🧮</span></div><div id="st"></div><div id="lv"></div></div>
+<div id="msg"></div>
+<button id="mu" tabindex="-1" onclick="toggleMute();this.blur()">🔊</button>
+<div id="jb"><div id="jk"></div></div><button id="hb" tabindex="-1">HIDE</button>
+<div id="fade"></div><div id="chap"><div><small>ET</small><h2>PHONE HOME</h2></div></div><button id="sk" tabindex="-1" onclick="flight.skip();this.blur()">Skip intro ⏭</button>
+<div id="ov"><div id="ovc"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x0b1020);scene.fog=new THREE.Fog(0x16234d,18,75);
+const cam=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,200);
+const ren=new THREE.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,"ontouchstart" in window?1.5:2));ren.setSize(innerWidth,innerHeight);document.body.appendChild(ren.domElement);
+addEventListener("resize",()=>{cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?88:70;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)});
+scene.add(new THREE.HemisphereLight(0x8899ff,0x223322,.8));
+const moon=new THREE.DirectionalLight(0xaabbff,.8);moon.position.set(-55,70,-80);scene.add(moon);const fill=new THREE.DirectionalLight(0x7788bb,.45);fill.position.set(15,30,40);scene.add(fill);
+const M=(c,e)=>new THREE.MeshLambertMaterial({color:c,emissive:e||0});
+const mesh=(g,m,x=0,y=0,z=0)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);return o};
+const HL=[[-50,-10,9,14],[45,28,10,13],[15,-50,8,12],[-30,52,7,11],[60,-30,7,10],[-5,-65,8,13]];
+const H=(x,z)=>{const m=Math.min(1,Math.max(0,(Math.hypot(x,z)-9)/16)),d2=(x+26)*(x+26)+(z-16)*(z-16);let b=Math.sin(x*.045+1)*Math.cos(z*.04)*4.2+Math.sin(x*.11+z*.07)*Math.cos(z*.13-x*.05)*1.6+Math.sin(x*.27+2)*Math.cos(z*.23)*.4;for(const q of HL)b+=q[2]*Math.exp(-((x-q[0])**2+(z-q[1])**2)/(2*q[3]*q[3]));return Math.max(b*m,-.3)-3.4*Math.exp(-d2/70)};
+const tg=new THREE.PlaneGeometry(170,170,120,120);tg.rotateX(-Math.PI/2);
+{const p=tg.attributes.position,c=[],a=new THREE.Color(0x1d4a2a),b=new THREE.Color(0x4b4a2a),d=new THREE.Color(0x2d6b35),sd=new THREE.Color(0x5a5646),rk=new THREE.Color(0x676a70),sn=new THREE.Color(0xdfe8f2),sa=new THREE.Color(0x8a7d55),t=new THREE.Color();
+for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),h=H(x,z),r=Math.hypot(x,z),sl=Math.abs(H(x+1,z)-h)+Math.abs(H(x,z+1)-h);p.setY(i,h);t.copy(a).lerp(d,Math.min(1,Math.max(0,(h+.5)/3))).lerp(b,Math.max(0,Math.sin(x*.4+z*.33))*.25+(Math.random()-.5)*.08);if(h>3)t.lerp(rk,Math.min(1,(h-3)/2));if(h>7.5)t.lerp(sn,Math.min(1,(h-7.5)/2));if(sl>.5)t.lerp(rk,Math.min(1,(sl-.5)*2));if(h<-.2)t.lerp(sa,Math.min(1,(-.2-h)*1.5));if(r<7)t.lerp(sd,Math.min(1,(7-r)/3));c.push(t.r,t.g,t.b)}
+tg.setAttribute("color",new THREE.Float32BufferAttribute(c,3));tg.computeVertexNormals()}
+scene.add(new THREE.Mesh(tg,new THREE.MeshLambertMaterial({vertexColors:true})));
+const water=mesh(new THREE.PlaneGeometry(170,170),new THREE.MeshPhongMaterial({color:0x1f4f8a,transparent:true,opacity:.78,shininess:100,specular:0x99bbdd}),0,-.9,0);water.rotation.x=-Math.PI/2;scene.add(water);
+{const N=90,rm=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.6,0),new THREE.MeshLambertMaterial({color:0x6b6f76,flatShading:true}),N),mx=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),v=new THREE.Vector3(),sc=new THREE.Vector3();
+for(let i=0;i<N;i++){const x=(Math.random()-.5)*140,z=(Math.random()-.5)*140,k=.4+Math.random()*1.2;if(Math.hypot(x,z)<8||H(x,z)<-.6){rm.setMatrixAt(i,mx.makeScale(0,0,0));continue}e.set(Math.random()*3,Math.random()*3,Math.random()*3);q.setFromEuler(e);rm.setMatrixAt(i,mx.compose(v.set(x,H(x,z)+.2*k,z),q,sc.set(k*1.3,k*.8,k)))}scene.add(rm)}
+{const N=140,fp=new Float32Array(N*3);for(let i=0;i<N;i++){const x=(Math.random()-.5)*110,z=(Math.random()-.5)*110;fp.set([x,H(x,z)+.8+Math.random()*2.5,z],i*3)}
+const fg=new THREE.BufferGeometry();fg.setAttribute("position",new THREE.BufferAttribute(fp,3));window.ff=new THREE.Points(fg,new THREE.PointsMaterial({color:0xfff2a0,size:3.5,sizeAttenuation:false,transparent:true,opacity:.9,fog:false}));scene.add(window.ff);window.ffb=fp.slice()}
+{const N=1800,gm=new THREE.InstancedMesh(new THREE.ConeGeometry(.09,.55,3),M(0x3b8a46),N),mx=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),v=new THREE.Vector3(),sc=new THREE.Vector3();
+for(let i=0;i<N;i++){const x=(Math.random()-.5)*150,z=(Math.random()-.5)*150,k=.7+Math.random()*1.1;if(Math.hypot(x,z)<6||H(x,z)<-.5){gm.setMatrixAt(i,mx.makeScale(0,0,0));continue}e.set((Math.random()-.5)*.3,Math.random()*6,(Math.random()-.5)*.3);q.setFromEuler(e);gm.setMatrixAt(i,mx.compose(v.set(x,H(x,z)+.25*k,z),q,sc.set(k,k,k)))}scene.add(gm)}
+for(let i=0;i<34;i++){const a=i/34*6.283,r=92+Math.random()*10,hh=14+Math.random()*22;scene.add(mesh(new THREE.ConeGeometry(9+Math.random()*8,hh,5),new THREE.MeshBasicMaterial({color:0x080c1e,fog:false}),Math.cos(a)*r,hh/2-2,Math.sin(a)*r))}
+const sky=new THREE.Group(),starG=new THREE.Group();sky.add(starG);scene.add(sky);
+{const g=new THREE.SphereGeometry(150,24,16),pp=g.attributes.position,c=[],lo=new THREE.Color(0x16234d),hi=new THREE.Color(0x02030a),t=new THREE.Color();
+for(let i=0;i<pp.count;i++){t.copy(lo).lerp(hi,Math.min(1,Math.max(0,pp.getY(i)/90)));c.push(t.r,t.g,t.b)}
+g.setAttribute("color",new THREE.Float32BufferAttribute(c,3));const dm=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,fog:false,depthWrite:false}));dm.renderOrder=-10;sky.add(dm)}
+function stars(n,size,band){const p=[],c=[],k=new THREE.Color();while(p.length<n*3){let x,y,z;
+if(band){const a=Math.random()*6.283,w=(Math.random()+Math.random()+Math.random()-1.5)*.16;x=Math.cos(a);z=Math.sin(a);y=w;const l=Math.hypot(x,y,z);x/=l;y/=l;z/=l;const ty=y*.7-z*.72,tz=y*.72+z*.7;y=ty;z=tz}
+else{const a=Math.random()*6.283,b=Math.asin(Math.random());x=Math.cos(a)*Math.cos(b);z=Math.sin(a)*Math.cos(b);y=Math.sin(b)}
+if(y<.03)continue;p.push(x*120,y*120,z*120);k.setHSL(Math.random()<.6?.6:.1,.6,band?.45+Math.random()*.2:.7+Math.random()*.3);c.push(k.r,k.g,k.b)}
+const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));g.setAttribute("color",new THREE.Float32BufferAttribute(c,3));
+starG.add(new THREE.Points(g,new THREE.PointsMaterial({size,vertexColors:true,sizeAttenuation:false,fog:false,depthWrite:false})))}
+stars(1800,1.6,false);stars(60,3.2,false);stars(1400,1.3,true);
+sky.add(mesh(new THREE.SphereGeometry(7,24,16),new THREE.MeshBasicMaterial({color:0xfff4d6,fog:false}),-55,70,-80),mesh(new THREE.SphereGeometry(12,24,16),new THREE.MeshBasicMaterial({color:0xaabbff,transparent:true,opacity:.1,fog:false,depthWrite:false}),-55,70,-80));
+
+// décor
+let s=7;const rnd=()=>(s=(s*16807)%2147483647)/2147483647;
+const items=[{n:"the bicycle wheel",x:-35,z:-30},{n:"the umbrella",x:38,z:-20},{n:"the Texas Instruments calculator",x:-12,z:42}];
+const obs=[];
+function place(r,fn,hide,n,fx){for(let i=0;i<n;i++){let x,z,ok;do{x=(rnd()-.5)*120;z=(rnd()-.5)*120;ok=Math.hypot(x,z)>7&&H(x,z)>-.6&&items.every(t=>Math.hypot(x-t.x,z-t.z)>4)&&obs.every(o=>Math.hypot(x-o.x,z-o.z)>o.r+r+.5)}while(!ok);
+const m=fn();m.position.x=x;m.position.z=z;m.position.y+=H(x,z);m.rotation.y=fx?0:rnd()*6;scene.add(m);obs.push({x,z,r,hide,m,tree:fx})}}
+const bark=new THREE.MeshLambertMaterial({color:0x5a3d26,flatShading:true}),lf=[0x2f7d32,0x3f9a3a,0x276a2c].map(c=>new THREE.MeshLambertMaterial({color:c,flatShading:true})),pn=[0x14502a,0x1b6330,0x0f4422].map(c=>new THREE.MeshLambertMaterial({color:c,flatShading:true}));
+const oak=()=>{const g=new THREE.Group();g.add(mesh(new THREE.CylinderGeometry(.65,.95,3.4,9),bark,0,1.7,0),mesh(new THREE.ConeGeometry(1.5,1.1,9),bark,0,.5,0));
+const op=mesh(new THREE.CircleGeometry(.5,16),new THREE.MeshBasicMaterial({color:0x040302}),0,.95,.94);op.scale.set(.8,1.3,1);const rim=mesh(new THREE.TorusGeometry(.5,.09,6,16),bark,0,.95,.94);rim.scale.set(.8,1.3,1);g.add(op,rim);
+for(let i=0;i<7;i++){const a=i*.9+rnd(),d=i?1.5*rnd()+.4:0;g.add(mesh(new THREE.IcosahedronGeometry(1.2+rnd()*.8,1),lf[i%3],Math.cos(a)*d,4.3+rnd()*1.4,Math.sin(a)*d))}
+for(let i=0;i<3;i++){const a=i*2.1+.4,br=mesh(new THREE.CylinderGeometry(.1,.2,1.8,5),bark,Math.cos(a)*.7,3.5,Math.sin(a)*.7);br.rotation.z=Math.cos(a)*.7;br.rotation.x=-Math.sin(a)*.7;g.add(br)}return g};
+const pine=()=>{const g=new THREE.Group();g.add(mesh(new THREE.CylinderGeometry(.2,.35,1.6,7),bark,0,.8,0));for(let i=0;i<4;i++)g.add(mesh(new THREE.ConeGeometry(1.7-i*.35,1.9,8),pn[i%3],0,2+i*1.05,0));g.scale.setScalar(.9+rnd()*.5);return g};
+place(.8,pine,false,32);place(1.3,oak,true,14,true);
+place(1.1,()=>mesh(new THREE.BoxGeometry(1.8,1.6,1.8),M(0x8a5a2b),0,.8,0).clone(),true,14);
+place(1.3,()=>{const g=new THREE.Group();for(let i=0;i<4;i++)g.add(mesh(new THREE.IcosahedronGeometry(.8+rnd()*.4,1),lf[i%3],(rnd()-.5)*1.2,.7+rnd()*.3,(rnd()-.5)*1.2));return g},true,14);
+obs.forEach(o=>{if(o.m.geometry&&o.m.geometry.type==="BoxGeometry")o.m.position.y=.8+H(o.x,o.z)});
+
+// base (vaisseau)
+const base=new THREE.Group();base.add(mesh(new THREE.RingGeometry(2.6,3.2,32),new THREE.MeshBasicMaterial({color:0x66ffcc,side:2}),0,.05,0));base.children[0].rotation.x=-Math.PI/2;
+base.add(mesh(new THREE.SphereGeometry(1.2,16,10),M(0x667788,0x112233),-5,.6,-4));scene.add(base);
+
+// objets à trouver
+function makeItem(i){const g=new THREE.Group();
+if(i===0){g.add(mesh(new THREE.TorusGeometry(.6,.05,8,24),M(0xcccccc)));for(let k=0;k<6;k++){const sp=mesh(new THREE.BoxGeometry(.02,1.2,.02),M(0xaaaaaa));sp.rotation.z=k*Math.PI/6;g.add(sp)}g.position.y=1.1}
+if(i===1){g.add(mesh(new THREE.ConeGeometry(.8,.45,10),M(0xcc2244),0,.9,0),mesh(new THREE.CylinderGeometry(.03,.03,1.4,6),M(0x553322),0,.3,0));g.position.y=.6}
+if(i===2){g.add(mesh(new THREE.BoxGeometry(.7,.12,1),M(0x222a35)),mesh(new THREE.BoxGeometry(.5,.02,.3),M(0x99bb99,0x335533),0,.07,-.3),mesh(new THREE.BoxGeometry(.5,.02,.35),M(0x778899),0,.07,.25));g.position.y=.8}
+const w=new THREE.Group();w.add(g);w.add(mesh(new THREE.CylinderGeometry(.12,.12,7,8),new THREE.MeshBasicMaterial({color:0xffe066,transparent:true,opacity:.22}),0,3.5,0));return{w,g}}
+items.forEach((t,i)=>{const o=makeItem(i);t.w=o.w;t.g=o.g;t.by=o.g.position.y;t.w.position.set(t.x,H(t.x,t.z),t.z);scene.add(t.w);t.got=false});
+
+// héros : petit extraterrestre original
+const hero=new THREE.Group(),skin=new THREE.MeshLambertMaterial({color:0x9a7a5a,flatShading:true}),pale=M(0xae8d6a),deep=M(0x7a5b40),dark=M(0x120a05);
+const body=new THREE.Group();hero.add(body);
+const torso=mesh(new THREE.SphereGeometry(.62,14,10),skin,0,.85,0);torso.scale.set(1.18,1.1,.95);
+const belly=mesh(new THREE.SphereGeometry(.58,12,8),pale,0,.6,.28);belly.scale.set(1.05,1,.85);body.add(torso,belly);for(let k=0;k<3;k++){const w=mesh(new THREE.SphereGeometry(.3,8,4),deep,0,.45+k*.15,.74+(k===1?.02:0));w.scale.set(1.2-(k===1?0:.15),.07,.3);body.add(w)}
+const neck=new THREE.Group();neck.position.set(0,1.3,0);body.add(neck);
+neck.add(mesh(new THREE.CylinderGeometry(.2,.3,.9,8),skin,0,.45,0));
+for(let k=0;k<4;k++){const r=mesh(new THREE.TorusGeometry(.2-k*.012,.03,6,12),skin,0,.12+k*.22,0);r.rotation.x=Math.PI/2;neck.add(r)}
+const hd=new THREE.Group();hd.position.set(0,1.83,.1);body.add(hd);neck.scale.y=.45;
+const cr=mesh(new THREE.SphereGeometry(.58,16,12),skin,0,.25,-.03);cr.scale.set(1.22,1.02,1.05);
+const face=mesh(new THREE.SphereGeometry(.42,12,10),pale,0,-.02,.3);face.scale.set(1.15,.8,.75);
+hd.add(cr,face,mesh(new THREE.SphereGeometry(.07,8,6),skin,0,-.02,.66));const sm=mesh(new THREE.TorusGeometry(.12,.016,4,10,Math.PI),dark,0,-.1,.6);sm.rotation.z=Math.PI;hd.add(sm);for(let k=0;k<3;k++){const w=mesh(new THREE.SphereGeometry(.3,8,4),deep,0,[.45,.55,.65][k],[.53,.48,.4][k]);w.scale.set([.85,.7,.55][k],.06,.3);hd.add(w)}for(const s of[-1,1]){const br=mesh(new THREE.SphereGeometry(.2,8,6),skin,s*.3,.3,.5);br.scale.set(1.2,.4,.7);hd.add(br)}
+for(const s of[-1,1])hd.add(mesh(new THREE.SphereGeometry(.22,12,10),M(0xf4efe4),s*.3,.1,.42),mesh(new THREE.SphereGeometry(.16,10,8),M(0x4a78c0),s*.3,.1,.54),mesh(new THREE.SphereGeometry(.08,8,6),dark,s*.3,.1,.65),mesh(new THREE.SphereGeometry(.03,6,4),new THREE.MeshBasicMaterial({color:0xffffff}),s*.3+.05,.17,.74));
+const arms=[-1,1].map(s=>{const a=new THREE.Group();a.position.set(s*.65,1.2,0);a.add(mesh(new THREE.CylinderGeometry(.065,.045,.85,6),skin,0,-.425,0));
+const hn=new THREE.Group();hn.position.y=-.85;a.add(hn);hn.add(mesh(new THREE.SphereGeometry(.09,8,6),skin));
+for(let k=-1;k<=1;k++){const f=mesh(new THREE.CylinderGeometry(.026,.016,.36,5),skin,k*.055,-.2,0);f.rotation.z=k*.28;hn.add(f)}
+body.add(a);a.userData.h=hn;return a});
+const tip=mesh(new THREE.SphereGeometry(.08,8,6),new THREE.MeshBasicMaterial({color:0xff7733}),0,-.4,0);arms[1].userData.h.add(tip);tip.add(new THREE.PointLight(0xff7733,1.2,5));
+const legs=[-1,1].map(s=>{const l=new THREE.Group();l.position.set(s*.3,.5,0);l.add(mesh(new THREE.CylinderGeometry(.22,.19,.5,8),skin,0,-.1,0),mesh(new THREE.BoxGeometry(.4,.14,.55),skin,0,-.4,.1));for(let k=-1;k<=1;k++)l.add(mesh(new THREE.SphereGeometry(.07,6,5),skin,k*.12,-.4,.4));body.add(l);return l});
+hero.traverse(o=>{if(o.material&&o.material.transparent!==undefined)o.material.transparent=true});
+scene.add(hero);const eyes=new THREE.Group();for(const s of[-1,1])eyes.add(mesh(new THREE.SphereGeometry(.13,8,6),new THREE.MeshBasicMaterial({color:0xf4efe4}),s*.2,0,0),mesh(new THREE.SphereGeometry(.07,6,5),new THREE.MeshBasicMaterial({color:0x4a78c0}),s*.2,0,.08));eyes.visible=false;scene.add(eyes);
+
+function astro(){const g=new THREE.Group(),w=M(0xeeeef2),gr=M(0x8d93a0),or=M(0xff7a1a);
+g.add(mesh(new THREE.CylinderGeometry(.5,.55,1,10),w,0,1.45,0),mesh(new THREE.BoxGeometry(.8,1,.45),gr,0,1.5,-.55),mesh(new THREE.BoxGeometry(.5,.28,.12),gr,0,1.55,.5),mesh(new THREE.CylinderGeometry(.57,.57,.12,10),or,0,1.05,0));
+const v=mesh(new THREE.SphereGeometry(.38,12,10),new THREE.MeshPhongMaterial({color:0xe0a830,shininess:90,emissive:0x2a1a00}),0,2.35,.22);v.scale.set(1.05,.85,.8);
+g.add(mesh(new THREE.SphereGeometry(.5,14,10),w,0,2.35,0),v,mesh(new THREE.BoxGeometry(.22,.1,.14),new THREE.MeshBasicMaterial({color:0xfff2a0}),0,2.78,.25));
+g.userData.l=[-1,1].map(s=>{const l=new THREE.Group();l.position.set(s*.25,.95,0);l.add(mesh(new THREE.CylinderGeometry(.2,.17,.9,8),w,0,-.45,0),mesh(new THREE.BoxGeometry(.32,.18,.5),gr,0,-.88,.08));g.add(l);return l});
+g.userData.a=[-1,1].map(s=>{const a=new THREE.Group();a.position.set(s*.68,1.8,0);a.add(mesh(new THREE.CylinderGeometry(.15,.13,.8,8),w,0,-.4,0),mesh(new THREE.SphereGeometry(.15,8,6),gr,0,-.85,0));g.add(a);return a});
+g.scale.setScalar(.9);return g}
+// gardes
+const waypoints=[[[-28,-20],[-42,-34],[-26,-40]],[[30,-10],[44,-28],[28,-32]],[[-20,35],[-4,48],[10,30]],[[10,-5],[25,12],[-15,10]]];
+const foes=waypoints.map(w=>{const g=astro();
+const cg=new THREE.ConeGeometry(4.5,12,16,1,true);cg.translate(0,-6,0);cg.rotateX(-Math.PI/2);const c=mesh(cg,new THREE.MeshBasicMaterial({color:0xfff2a0,transparent:true,opacity:.13,side:2,depthWrite:false}),0,1.8,0);g.add(c);
+g.position.set(w[0][0],0,w[0][1]);scene.add(g);return{g,w,i:1,chase:false,c}});
+
+// état
+const keys={};addEventListener("keydown",e=>{keys[e.code]=1;if(e.code==="KeyM")toggleMute();if(e.code==="Space"){e.preventDefault();toggleHide()}});addEventListener("keyup",e=>keys[e.code]=0);
+let lives,hidden,state="menu",found,t0=0,inv=0,msgT=0,antenna,beam;
+const P=hero.position;
+function say(t,ms=3200){$("msg").textContent=t;msgT=ms}
+function showOv(h,p,b,cb){$("ovc").innerHTML=`<h1>${h}</h1>${p}<button id="go">${b}</button>`;$("ov").style.display="flex";$("go").onclick=cb||start}
+function start(){$("ov").style.display="none";startMusic();flight.stop();if(antenna){scene.remove(antenna);antenna=null}if(ufo){scene.remove(ufo);ufo=null}
+lives=3;found=0;hidden=false;hideO=null;hero.visible=true;eyes.visible=false;inv=0;P.set(0,0,3);items.forEach(t=>{t.got=false;t.w.visible=true});[0,1,2].forEach(i=>$("i"+i).classList.remove("on"));
+foes.forEach((f,k)=>{f.g.position.set(f.w[k%3][0],0,f.w[k%3][1]);f.chase=false});state="play";hud();say("Find the wheel, the umbrella and the calculator to build your antenna!",4500)}
+function hud(){$("lv").textContent="❤".repeat(lives)+"🖤".repeat(3-lives)}
+function nearHide(){return obs.find(o=>o.hide&&Math.hypot(P.x-o.x,P.z-o.z)<o.r+1.8)}
+let hideO=null;
+function unhide(){if(!hidden)return;hidden=false;if(hideO&&hideO.tree)P.set(hideO.x,0,hideO.z+hideO.r+.9);hideO=null;hero.visible=true;eyes.visible=false}
+function toggleHide(){if(state!=="play")return;if(hidden){unhide();return}const o=nearHide();if(o){hidden=true;hideO=o;if(o.tree){P.set(o.x,0,o.z);eyes.position.set(o.x,H(o.x,o.z)+1,o.z+1.02);eyes.visible=true;hero.visible=false}say("You’re hidden… shh!",1500)}else say("Nothing to hide in here (look for a hollow oak, a crate or a bush)",2200)}
+function caught(){lives--;unhide();hidden=false;hud();inv=2;P.set(0,0,3);foes.forEach((f,k)=>{f.g.position.set(f.w[0][0],0,f.w[0][1]);f.chase=false});
+if(lives<=0){state="over";showOv("Captured!","<p>The astronauts got you… Try again!</p>","Play again")}else say("Caught! Back to the ship.",2200)}
+let ufo=null,endT=0;
+function win(){state="win";endT=0;const g=new THREE.Group();g.add(mesh(new THREE.CylinderGeometry(.08,.08,3.5,8),M(0xbbbbbb),0,1.75,0));
+const wheel=new THREE.Group();wheel.add(mesh(new THREE.TorusGeometry(.9,.05,8,24),M(0xcccccc)));for(let k=0;k<6;k++){const sp=mesh(new THREE.BoxGeometry(.02,1.8,.02),M(0xaaaaaa));sp.rotation.z=k*Math.PI/6;wheel.add(sp)}wheel.position.y=3.6;g.add(wheel);
+const um=mesh(new THREE.ConeGeometry(1.3,.7,10,1,true),new THREE.MeshLambertMaterial({color:0xcc2244,side:2}),0,4.5,0);um.rotation.x=Math.PI;g.add(um);
+g.add(mesh(new THREE.BoxGeometry(.7,.15,1),M(0x222a35,0x113322),0,.1,.6));
+beam=mesh(new THREE.CylinderGeometry(.15,.5,80,12,1,true),new THREE.MeshBasicMaterial({color:0x88ffdd,transparent:true,opacity:.35}),0,44,0);g.add(beam);g.position.set(0,0,0);scene.add(g);antenna=g;t0=0;
+hero.position.set(2.5,0,2.5);say("📡 Call sent! Your friends are coming…",4000);
+ufo=new THREE.Group();const ring=new THREE.Group(),bl=[];
+const ub=mesh(new THREE.SphereGeometry(2.4,28,12),new THREE.MeshPhongMaterial({color:0xb8c2cc,shininess:120,specular:0xffffff}));ub.scale.y=.22;
+const dome=mesh(new THREE.SphereGeometry(1.1,20,12,0,6.283,0,1.5708),new THREE.MeshPhongMaterial({color:0x66ddee,transparent:true,opacity:.55,shininess:150}),0,.3,0);
+const al=mesh(new THREE.SphereGeometry(.3,10,8),M(0x9a7a5a),0,.55,0);al.scale.set(1.1,.9,1);
+const wm=()=>new THREE.MeshBasicMaterial({color:0xffffff}),disc=mesh(new THREE.CircleGeometry(1.2,20),new THREE.MeshBasicMaterial({color:0x88ffdd}),0,-.28,0);disc.rotation.x=Math.PI/2;
+ufo.add(ub,dome,al,mesh(new THREE.SphereGeometry(.07,6,5),wm(),-.12,.6,.27),mesh(new THREE.SphereGeometry(.07,6,5),wm(),.12,.6,.27),disc,ring);
+for(let i=0;i<10;i++){const a=i/10*6.283,b=mesh(new THREE.SphereGeometry(.16,8,6),wm(),Math.cos(a)*2.42,-.02,Math.sin(a)*2.42);ring.add(b);bl.push(b)}
+const bm=mesh(new THREE.CylinderGeometry(.5,2.4,1,24,1,true),new THREE.MeshBasicMaterial({color:0xaaffee,transparent:true,opacity:0,side:2,depthWrite:false}));ufo.add(bm,new THREE.PointLight(0x99ffee,1.6,28));
+ufo.userData={r:ring,bl,bm};ufo.position.set(40,48,-50);scene.add(ufo)}
+function endSeq(dt){endT+=dt;const u=ufo.userData,T=endT,tx=2.5,ty=8.3,tz=2.5;
+if(T>1&&!u.a){u.a=1;say("🛸 Something is descending from the sky…",3500)}
+if(T<5){const k=T/5,e=1-Math.pow(1-k,3);ufo.position.set(40+(tx-40)*e,48+(ty-48)*e+Math.sin(T*5)*.2*(1-k),-50+(tz+50)*e)}
+else if(T<10.5){ufo.position.set(tx,ty+Math.sin(T*2)*.15,tz);u.bm.material.opacity=Math.min(.3,(T-5)*.2);
+ if(T>6.5){if(!u.b){u.b=1;say("His friends have come for him!",3500)}const k=Math.min(1,(T-6.5)/4),s=k*k*(3-2*k);P.x+=(tx-P.x)*dt*2;P.z+=(tz-P.z)*dt*2;P.y=7.2*s;hero.rotation.y+=dt*(2+k*8);hero.scale.setScalar(.85*(1-.35*k))}}
+else{hero.visible=false;const k=T-10.5;if(!u.c){u.c=1;say("Heading home! 🏠",3000)}u.bm.material.opacity=Math.max(0,.3-k*.6);ufo.position.set(tx+k*k*6,ty+k*k*9,tz-k*k*14);
+ if(T>13.4&&!u.d){u.d=1;showOv("Mission accomplished!","<p>Your friends’ flying saucer came to pick you up. Time to go home!</p>","Play again")}}
+ufo.rotation.z=Math.sin(T*3)*.06;u.r.rotation.y+=dt*2;u.bl.forEach((b,i)=>b.material.color.setHSL((T*.8+i/10)%1,1,.6));u.bm.scale.y=ufo.position.y;u.bm.position.y=-ufo.position.y/2}
+
+// musique : title.mid (21 notes, 80 BPM, lead carré) joué avec Web Audio
+let AC,master,verb,mutd=false,bar=0,nextT=0;
+const MIDI=[[0,192,57,110],[192,192,64,110],[384,48,62,110],[432,48,61,110],[480,48,59,110],[528,48,61,110],[576,192,57,110],[768,384,52,110],[1152,192,54,110],[1344,192,66,110],[1536,48,64,110],[1584,48,63,110],[1632,48,61,110],[1680,48,63,110],[1728,192,59,110],[1920,192,54,110],[2112,144,56,110],[2256,48,59,110],[2304,48,61,110],[2352,48,57,110],[2400,288,52,110]];
+const PPQ=192,SPQ=.75,MEND=2688;
+function mnote(n,t,d,v){const o=AC.createOscillator(),g=AC.createGain(),f=AC.createBiquadFilter(),a=v/127*.16;o.type="square";o.frequency.value=440*Math.pow(2,(n-69)/12);f.type="lowpass";f.frequency.value=3200;
+g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(a,t+.01);g.gain.setValueAtTime(a*.8,t+Math.max(.02,d-.05));g.gain.linearRampToValueAtTime(0,t+d);
+o.connect(f);f.connect(g);g.connect(master);g.connect(verb);o.start(t);o.stop(t+d+.02)}
+function sched(){const k=SPQ/PPQ;while(nextT<AC.currentTime+2){MIDI.forEach(([s,l,n,v])=>mnote(n,nextT+s*k,l*k*.96,v));nextT+=MEND*k+.5}}
+function startMusic(){if(AC){if(AC.state==="suspended")AC.resume();return}
+AC=new(window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=mutd?0:.55;master.connect(AC.destination);
+const len=AC.sampleRate*2.2|0,ib=AC.createBuffer(2,len,AC.sampleRate);for(let c=0;c<2;c++){const d=ib.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.5)}
+verb=AC.createConvolver();verb.buffer=ib;const vg=AC.createGain();vg.gain.value=.5;verb.connect(vg);vg.connect(master);nextT=AC.currentTime+.2;sched();setInterval(sched,500)}
+function toggleMute(){mutd=!mutd;if(master)master.gain.value=mutd?0:.55;$("mu").textContent=mutd?"🔇":"🔊"}
+// commandes tactiles (iPhone / mobile)
+const joy={x:0,y:0};let jid=null,jo={x:0,y:0};const jb=$("jb"),jk=$("jk");
+if("ontouchstart" in window||navigator.maxTouchPoints>0)$("hb").style.display="block";
+addEventListener("touchstart",e=>{if(AC&&AC.state!=="running")AC.resume();if(e.target.closest&&e.target.closest("button,#ov"))return;e.preventDefault();
+for(const t of e.changedTouches)if(jid===null&&t.clientX<innerWidth*.65){jid=t.identifier;jo={x:t.clientX,y:t.clientY};jb.style.display="block";jb.style.left=jo.x+"px";jb.style.top=jo.y+"px";jk.style.transform="translate(0,0)"}},{passive:false});
+addEventListener("touchmove",e=>{if(jid===null)return;e.preventDefault();for(const t of e.changedTouches)if(t.identifier===jid){let x=t.clientX-jo.x,y=t.clientY-jo.y;const l=Math.hypot(x,y),m=50;if(l>m){x*=m/l;y*=m/l}jk.style.transform=`translate(${x}px,${y}px)`;if(l<10){joy.x=0;joy.y=0}else{joy.x=x/m;joy.y=y/m}}},{passive:false});
+const jend=e=>{for(const t of e.changedTouches)if(t.identifier===jid){jid=null;joy.x=0;joy.y=0;jb.style.display="none"}};
+addEventListener("touchend",jend);addEventListener("touchcancel",jend);
+document.addEventListener("gesturestart",e=>e.preventDefault());
+$("hb").addEventListener("touchstart",e=>{e.preventDefault();toggleHide()},{passive:false});$("hb").onclick=toggleHide;
+dispatchEvent(new Event("resize"));
+// ===== Chapter 1 : the flight =====
+const flight=(function(){
+scene.children.forEach(o=>{if(o.isInstancedMesh)o.frustumCulled=false});
+const world=scene.children.filter(o=>!o.isLight&&o!==sky),wv=world.map(o=>o.visible);
+const FL=new THREE.Group();FL.visible=false;scene.add(FL);
+const V=26,F={t:0,p:0,cp:0,h:5,inv:0,sh:0,sp:1,end:false,done:false,paused:false,sec:-1,m:0,f:0};let bx=0,by=9,vx=0,vy=0,ph=0;
+const m4=new THREE.Matrix4(),v3=new THREE.Vector3(),s3=new THREE.Vector3(),q0=new THREE.Quaternion(),ta=new THREE.Vector3(),tb=new THREE.Vector3();
+const gr=mesh(new THREE.PlaneGeometry(900,900),M(0x10241c));gr.rotation.x=-Math.PI/2;FL.add(gr);
+const rs=(o,z)=>{o.x=(Math.random()<.5?-1:1)*(6+Math.random()*85);o.z=z;o.k=1+Math.random()*1.6};
+const NT=170,tI=new THREE.InstancedMesh(new THREE.ConeGeometry(1.3,4,6).translate(0,2,0),new THREE.MeshLambertMaterial({color:0x0f3a26,flatShading:true}),NT),TR=[];tI.frustumCulled=false;
+for(let i=0;i<NT;i++){const o={};rs(o,-250+Math.random()*275);TR.push(o)}FL.add(tI);
+const NL=120,lp=new Float32Array(NL*3),LP=[];for(let i=0;i<NL;i++){const o={};rs(o,-250+Math.random()*275);LP.push(o)}
+const lgm=new THREE.BufferGeometry();lgm.setAttribute("position",new THREE.BufferAttribute(lp,3));const lpts=new THREE.Points(lgm,new THREE.PointsMaterial({color:0xffd27a,size:4,sizeAttenuation:false,fog:false}));lpts.frustumCulled=false;FL.add(lpts);
+const CL=[];for(let i=0;i<10;i++){const c=mesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:0x7c8ab8,transparent:true,opacity:.22,depthWrite:false}));c.scale.set(25+Math.random()*30,3+Math.random()*3,10+Math.random()*10);c.position.set((Math.random()-.5)*260,30+Math.random()*40,-300+Math.random()*340);FL.add(c);CL.push(c)}
+const NF=520,fI=new THREE.InstancedMesh(new THREE.ConeGeometry(1.6,6,6).translate(0,3,0),new THREE.MeshLambertMaterial({color:0x0b2b1c,flatShading:true}),NF);fI.frustumCulled=false;
+for(let i=0;i<NF;i++){const k=1.6+Math.random()*1.2;fI.setMatrixAt(i,m4.compose(v3.set((Math.random()-.5)*230,0,-Math.random()*260),q0,s3.set(k,k,k)))}fI.visible=false;FL.add(fI);
+// bike, kid and alien
+const bk=new THREE.Group();FL.add(bk);bk.scale.setScalar(1.3);
+const bar=(a,b,r,m)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A),L=d.length(),o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,L,6),m);o.position.copy(A).add(B).multiplyScalar(.5);o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());return o};
+const fm=M(0xc8c8d2),rub=M(0x15151a),bm=M(0x3a6ea8);
+const wheel=z=>{const w=new THREE.Group();w.position.set(0,.45,z);const t=mesh(new THREE.TorusGeometry(.45,.04,6,20),rub);t.rotation.y=Math.PI/2;w.add(t);for(let k=0;k<4;k++){const s=mesh(new THREE.BoxGeometry(.015,.9,.015),fm);s.rotation.x=k*Math.PI/4;w.add(s)}bk.add(w);return w};
+const wF=wheel(-.85),wR=wheel(.85);
+[[[0,.5,.2],[0,1.05,.45]],[[0,1.05,.45],[0,1.05,-.7]],[[0,.5,.2],[0,1.05,-.7]],[[0,.5,.2],[0,.45,.85]],[[0,1.05,.45],[0,.45,.85]],[[0,1.05,-.7],[0,.45,-.85]],[[0,1.05,-.7],[0,1.25,-.75]],[[0,1.25,-.75],[0,1.05,-1]]].forEach(([a,b])=>bk.add(bar(a,b,.03,bm)));
+bk.add(bar([-.35,1.25,-.75],[.35,1.25,-.75],.025,fm),mesh(new THREE.BoxGeometry(.16,.05,.3),rub,0,1.08,.45),mesh(new THREE.BoxGeometry(.55,.3,.42),M(0x8a6a3a),0,1,-1.1));
+const al=hero.clone();al.visible=true;al.scale.setScalar(.3);al.position.set(0,.82,-1.1);al.rotation.y=Math.PI;bk.add(al);
+const red=M(0xc0392b),jean=M(0x2b4a7a),sk=M(0xe0b08a),hair=M(0x4a2c1a),kid=new THREE.Group();bk.add(kid);
+const tor=mesh(new THREE.CylinderGeometry(.19,.22,.6,8),red,0,1.6,.4);tor.rotation.x=-.35;kid.add(tor);
+const kh=new THREE.Group();kh.position.set(0,2,.22);kid.add(kh);kh.add(mesh(new THREE.SphereGeometry(.2,12,10),sk),mesh(new THREE.SphereGeometry(.21,10,8),hair,0,.05,.04),mesh(new THREE.SphereGeometry(.17,8,6),red,0,-.04,.2));
+[-1,1].forEach(s=>{kh.add(mesh(new THREE.SphereGeometry(.03,6,5),M(0x111111),s*.07,0,-.19));kid.add(bar([s*.2,1.78,.32],[s*.33,1.25,-.75],.06,red))});
+const lgs=[-1,1].map(s=>{const g=new THREE.Group();g.position.set(s*.12,1.12,.42);g.add(mesh(new THREE.CylinderGeometry(.08,.07,.9,6),jean,0,-.45,0),mesh(new THREE.BoxGeometry(.12,.08,.26),M(0x5a3a22),0,-.92,-.05));kid.add(g);return g});
+const bl=new THREE.PointLight(0xffe2b0,1.1,14);bl.position.set(0,2.5,-3);bk.add(bl);
+// crows
+function mkCrow(){const g=new THREE.Group(),b=M(0x0b0b12),body=mesh(new THREE.SphereGeometry(.4,8,6),b);body.scale.set(.6,.5,1.1);g.add(body,mesh(new THREE.SphereGeometry(.2,8,6),b,0,.12,.5));
+const bk2=mesh(new THREE.ConeGeometry(.07,.3,5),M(0x555560),0,.1,.8);bk2.rotation.x=Math.PI/2;g.add(bk2,mesh(new THREE.SphereGeometry(.035,5,4),M(0xff4040),.09,.2,.66),mesh(new THREE.SphereGeometry(.035,5,4),M(0xff4040),-.09,.2,.66));
+g.userData.w=[-1,1].map(s=>{const w=new THREE.Group();w.position.set(s*.2,.1,0);w.add(mesh(new THREE.BoxGeometry(1.1,.04,.55),b,s*.55,0,0));g.add(w);return w});g.scale.setScalar(1.4);g.visible=false;FL.add(g);return g}
+const crows=[];for(let i=0;i<16;i++)crows.push({o:mkCrow(),a:false,x:0,y:0,z:0,vx:0,vy:0,ph:0});
+const mm=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
+function hudF(){$("lv").textContent="❤".repeat(F.h)+"🖤".repeat(5-F.h)}
+function reset(){crows.forEach(c=>{c.a=false;c.o.visible=false})}
+function begin(){$("ov").style.display="none";startMusic();state="fly";Object.assign(F,{t:0,p:0,cp:0,h:5,inv:0,sh:0,sp:1,end:false,done:false,paused:false,sec:-1,m:0,f:0});bx=0;by=9;vx=0;vy=0;
+world.forEach(o=>o.visible=false);FL.visible=true;fI.visible=false;reset();scene.fog.near=40;scene.fog.far=230;cam.far=320;cam.updateProjectionMatrix();
+$("inv").style.visibility="hidden";$("hb").style.visibility="hidden";$("sk").style.display="block";hudF();say("🌙 Chapter 1 — The Flight",3500)}
+function stop(){FL.visible=false;world.forEach((o,i)=>o.visible=wv[i]);scene.fog.near=18;scene.fog.far=75;cam.far=200;cam.updateProjectionMatrix();$("inv").style.visibility="visible";$("hb").style.visibility="visible";$("sk").style.display="none";$("fade").style.opacity=0;$("chap").style.display="none";F.done=false}
+function crash(){F.paused=true;F.cp=Math.floor(F.p/60)*60;showOv("The bike crashed!",`<p>Your little friend shakes it off. You’ll restart from ${mm(F.cp)} into the flight.</p>`,"Retry",retry)}
+function retry(){$("ov").style.display="none";F.p=F.cp;F.h=5;F.inv=2;F.end=false;reset();F.paused=false;hudF()}
+function finish(){if(F.done)return;F.done=true;$("fade").style.opacity=1;setTimeout(()=>{$("chap").style.display="flex"},1000);setTimeout(()=>start(),4800)}
+function spawn(i){const c=crows.find(c=>!c.a);if(!c)return;c.a=true;c.o.visible=true;c.x=Math.max(-20,Math.min(20,bx+(Math.random()-.5)*16+i*4));c.y=Math.max(2.5,Math.min(29,by+(Math.random()-.5)*10));c.z=-200;c.vx=(Math.random()-.5)*5;c.vy=(Math.random()-.5)*3;c.ph=Math.random()*6}
+function scroll(dt){const d=V*dt;TR.forEach((o,i)=>{o.z+=d;if(o.z>25)rs(o,o.z-275);tI.setMatrixAt(i,m4.compose(v3.set(o.x,0,o.z),q0,s3.set(o.k,o.k*1.2,o.k)))});tI.instanceMatrix.needsUpdate=true;
+LP.forEach((o,i)=>{o.z+=d;if(o.z>25)rs(o,o.z-275);lp[i*3]=o.x;lp[i*3+1]=.4;lp[i*3+2]=o.z});lgm.attributes.position.needsUpdate=true;
+CL.forEach(c=>{c.position.z+=d*.35;if(c.position.z>60){c.position.z=-300;c.position.x=(Math.random()-.5)*260}})}
+function step(dt){if(F.paused)return;F.t+=dt;const cine=F.t<8;scroll(dt);if(F.done)return;
+let ix=0,iy=0;if(!cine&&!F.end){ix=Math.max(-1,Math.min(1,(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy.x));iy=Math.max(-1,Math.min(1,(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-joy.y))}
+vx+=(ix*13-vx)*Math.min(1,dt*4);vy+=(iy*10-vy)*Math.min(1,dt*4);
+if(F.end){bx+=(0-bx)*Math.min(1,dt*1.5);by+=(7-by)*Math.min(1,dt*1.2);vx=0;vy=0}else if(cine){by=9+Math.sin(F.t*2)*.3;bx=0}else{bx=Math.max(-16,Math.min(16,bx+vx*dt));by=Math.max(3,Math.min(27,by+vy*dt))}
+if(!cine){F.p+=dt;if(!F.m){F.m=1;say("Steer with WASD / arrows (or drag on the left). Dodge the crows!",5000)}if(F.p>=285&&!F.f){F.f=1;say("🌲 The forest is ahead!",3500)}if(F.p>=294)F.end=true;if(F.p>=300.5)finish()}
+fI.visible=F.p>262;fI.position.z=-(300-F.p)*V-8;
+F.inv=Math.max(0,F.inv-dt);bk.visible=F.inv<=0||Math.floor(F.t*12)%2===0;
+bk.position.set(bx,by,0);bk.rotation.z=-vx*.045;bk.rotation.x=vy*.025;ph+=dt*8;wF.rotation.x-=dt*18;wR.rotation.x-=dt*18;lgs[0].rotation.x=Math.sin(ph)*.55;lgs[1].rotation.x=Math.sin(ph+Math.PI)*.55;al.rotation.z=Math.sin(F.t*3)*.06;
+if(!cine&&!F.end&&F.p<290){F.sp-=dt;if(F.sp<=0){const n=1+(F.p>100&&Math.random()<.35?1:0)+(F.p>200&&Math.random()<.3?1:0);for(let i=0;i<n;i++)spawn(i);F.sp=Math.max(.5,1.5-F.p/300)*(.7+Math.random()*.6)}}
+crows.forEach(c=>{if(!c.a)return;c.z+=(V+9)*dt;c.x+=c.vx*dt;c.y=Math.max(2,Math.min(30,c.y+c.vy*dt));c.ph+=dt*14;const w=Math.sin(c.ph)*.8;c.o.userData.w[0].rotation.z=-w;c.o.userData.w[1].rotation.z=w;c.o.position.set(c.x,c.y,c.z);
+if(c.z>14){c.a=false;c.o.visible=false;return}
+if(F.inv<=0&&c.z>-1.3&&c.z<1.3&&Math.hypot(c.x-bx,c.y-(by+.9))<1.6){c.a=false;c.o.visible=false;F.h--;F.inv=2;F.sh=.7;hudF();if(F.h<=0)crash();else say("🐦 Caw! Watch out!",900)}});
+const k=Math.min(1,Math.max(0,(F.t-6.4)/1.6)),sm=k*k*(3-2*k);let e=Math.min(1,F.t/7);e=e*e*(3-2*e);const phi=Math.PI*.9*(1-e);
+ta.set(bx+7*Math.sin(phi),by+1.6,7*Math.cos(phi));tb.set(bx*.7,by+3.4,9.5);cam.position.lerpVectors(ta,tb,sm);ta.set(bx,by+1.3,0);tb.set(bx*.9,by+.8,-12);ta.lerp(tb,sm);
+if(F.sh>0){cam.position.x+=(Math.random()-.5)*F.sh;cam.position.y+=(Math.random()-.5)*F.sh;F.sh=Math.max(0,F.sh-dt*1.5)}cam.lookAt(ta);
+const sec=Math.ceil(300-F.p);if(sec!==F.sec){F.sec=sec;$("st").textContent="🌲 Forest in "+mm(Math.max(0,sec))}}
+return{begin,step,stop,skip:()=>{if(state==="fly")finish()}}})();
+function startFlight(){flight.begin()}
+let last=performance.now(),walk=0;
+function loop(now){requestAnimationFrame(loop);const dt=Math.min((now-last)/1000,.05);last=now;t0+=dt;
+items.forEach((t,i)=>{if(!t.got){t.g.rotation.y+=dt*1.5;t.g.position.y=t.by+Math.sin(t0*2+i)*.12}});
+if(msgT>0){msgT-=dt*1000;if(msgT<=0)$("msg").textContent=""}
+if(state==="play"){
+ let dx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),dz=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);dx+=joy.x;dz+=joy.y;
+ if(hidden&&(dx||dz))unhide();
+ if(dx||dz){const l=Math.hypot(dx,dz);dx/=l;dz/=l;{const nx=P.x+dx*6*dt,nz=P.z+dz*6*dt;if(H(nx,nz)>-.8){P.x=nx;P.z=nz}else if(H(nx,P.z)>-.8)P.x=nx;else if(H(P.x,nz)>-.8)P.z=nz}hero.rotation.y=Math.atan2(dx,dz);walk+=dt*7}
+ P.x=Math.max(-68,Math.min(68,P.x));P.z=Math.max(-68,Math.min(68,P.z));
+ obs.forEach(o=>{const d=Math.hypot(P.x-o.x,P.z-o.z),m=o.r+.5;if(d<m&&d>.001){P.x=o.x+(P.x-o.x)/d*m;P.z=o.z+(P.z-o.z)/d*m}});
+ const mv=dx||dz?1:0,sw=Math.sin(walk);
+ legs[0].rotation.x=sw*.6*mv;legs[1].rotation.x=-sw*.6*mv;body.rotation.z=sw*.13*mv;body.position.y=Math.abs(Math.cos(walk))*.06*mv;
+ arms[0].rotation.set(-sw*.5*mv,0,-.18-Math.abs(sw)*.1*mv);arms[1].rotation.set(sw*.5*mv,0,.18+Math.abs(sw)*.1*mv);
+ const ns=hidden?.3:.45+.25*mv+.1*Math.sin(walk*2)*mv+.03*Math.sin(t0*2);neck.scale.y=ns;
+ hd.position.set(0,1.3+.9*ns+.12,.1+.05*mv);hd.rotation.set(.1*Math.sin(walk*2)*mv,Math.sin(t0*1.3)*.3*(1-mv),-sw*.1*mv);
+ hero.traverse(o=>{if(o.material&&o.material.opacity!==undefined&&o.material.color&&o.material.color.getHex()!==0xff7733)o.material.opacity=hidden?.35:(inv>0&&Math.floor(t0*10)%2?.4:1)});
+ P.y=H(P.x,P.z);hero.scale.setScalar(hidden?.6:.85);inv=Math.max(0,inv-dt);
+ items.forEach((t,i)=>{if(!t.got&&Math.hypot(P.x-t.x,P.z-t.z)<1.8){t.got=true;t.w.visible=false;found++;$("i"+i).classList.add("on");say(`You found ${t.n}! (${found}/3)`)}});
+ if(found===3&&Math.hypot(P.x,P.z)<3.4)win();
+ else if(found===3&&msgT<=0)say("You have everything! Return to the ship (green circle) to build the antenna.",1500);
+ const nh=nearHide();$("st").textContent=hidden?"🫥 Hidden":(nh?("ontouchstart" in window?"Tap HIDE":"Space: hide"):"");
+ foes.forEach(f=>{const g=f.g,dx2=P.x-g.position.x,dz2=P.z-g.position.z,d=Math.hypot(dx2,dz2);
+  const fx=Math.sin(g.rotation.y),fz=Math.cos(g.rotation.y);
+  const see=!hidden&&inv<=0&&((d<13&&(dx2*fx+dz2*fz)/d>.55)||d<3);
+  if(see&&!f.chase)say("⚠ An astronaut spotted you!",1500);
+  f.chase=see?true:(hidden?false:f.chase&&d<20);
+  let tx,tz,sp;
+  if(f.chase){tx=P.x;tz=P.z;sp=4.6}else{const w=f.w[f.i];tx=w[0];tz=w[1];sp=2.4;if(Math.hypot(tx-g.position.x,tz-g.position.z)<1)f.i=(f.i+1)%f.w.length}
+  const ex=tx-g.position.x,ez=tz-g.position.z,ed=Math.hypot(ex,ez)||1;
+  if(ed>.3){g.position.x+=ex/ed*sp*dt;g.position.z+=ez/ed*sp*dt;let a=Math.atan2(ex,ez),da=a-g.rotation.y;da=Math.atan2(Math.sin(da),Math.cos(da));g.rotation.y+=da*Math.min(1,dt*6)}
+  f.c.material.color.set(f.chase?0xff6655:0xfff2a0);g.position.y=H(g.position.x,g.position.z);const u=g.userData;u.t=(u.t||0)+dt*(f.chase?10:5.5);const s2=Math.sin(u.t);u.l[0].rotation.x=s2*.6;u.l[1].rotation.x=-s2*.6;u.a[0].rotation.x=-s2*.5;u.a[1].rotation.x=s2*.5;f.c.material.opacity=f.chase?.22:.13;
+  if(!hidden&&inv<=0&&d<1.2)caught()})
+}
+if(state==="win"&&ufo)endSeq(dt);if(state==="fly")flight.step(dt);const tx=P.x,tz=P.z;const hy=H(tx,tz);if(state!=="fly"){cam.position.lerp(new THREE.Vector3(tx,6.5+hy+(state==="win"?P.y*.4:0),tz+12),Math.min(1,dt*4));cam.lookAt(tx,3+hy+(state==="win"?P.y*.6:0),tz)}sky.position.copy(cam.position);starG.rotation.y+=dt*.004;if(window.ff){const a=window.ff.geometry.attributes.position;for(let i=0;i<a.count;i++){a.setY(i,window.ffb[i*3+1]+Math.sin(t0*1.2+i)*.4);a.setX(i,window.ffb[i*3]+Math.sin(t0*.5+i*2)*.8)}a.needsUpdate=true}
+if(beam)beam.material.opacity=.3+Math.sin(t0*6)*.1;
+ren.render(scene,cam)}
+showOv("ET PHONE HOME!","<p>Stranded on Earth, your little alien wants to go home. Find a <b>bicycle wheel</b>, an <b>umbrella</b> and a <b>Texas Instruments calculator</b>, then bring them back to the ship to build an antenna.</p><p>Avoid the astronauts and their flashlights. Hide inside the <b>hollow oaks</b>, behind <b>crates</b> or in <b>bushes</b>.</p><p><kbd>WASD</kbd> / arrows: move · <kbd>Space</kbd>: hide · <kbd>M</kbd> or the 🔊 button: music</p><p>📱 On a phone: drag on the left of the screen to move, tap HIDE to hide. Turn off silent mode to hear the music.</p>","Play",startFlight);
+requestAnimationFrame(loop);
+</script></body></html>
