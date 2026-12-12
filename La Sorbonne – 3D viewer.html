@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>La Sorbonne – 3D viewer</title>
+<meta name="claude:search" content="Interactive 3D model of the Sorbonne in Paris: the Cour d’honneur with arcaded wings, the domed Chapelle Sainte-Ursule with its Corinthian portico, and the Astronomy Tower observatory with its two domes. Orbit, zoom, change time of day from dawn to lit night, jump between viewpoints. Stylised procedural reconstruction.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--fg:#1f1b16;--pn:rgba(250,246,236,.82);--bd:rgba(60,45,20,.22);--ac:#8a6a22;--bg:#cfd9e4;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--fg:#f1ead9;--pn:rgba(18,20,26,.78);--bd:rgba(255,255,255,.16);--ac:#e2b862;--bg:#0b0f18}}
+:root[data-theme="dark"]{--fg:#f1ead9;--pn:rgba(18,20,26,.78);--bd:rgba(255,255,255,.16);--ac:#e2b862;--bg:#0b0f18}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--fg);font-family:"Cormorant Garamond",Georgia,"Times New Roman",serif}
+canvas{display:block;position:fixed;inset:0;touch-action:none}
+.p{position:fixed;background:var(--pn);border:1px solid var(--bd);border-radius:10px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#hd{left:12px;top:calc(env(safe-area-inset-top,0px) + 12px);padding:10px 16px;max-width:calc(100% - 48px)}
+#hd b{display:block;font-size:26px;font-weight:600;letter-spacing:.02em;line-height:1.1}
+#hd span{font-size:15px;opacity:.8}
+#bar{left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);padding:10px 14px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:center;font-size:16px}
+#bar button{font:inherit;color:var(--fg);background:transparent;border:1px solid var(--bd);border-radius:6px;padding:5px 12px;cursor:pointer}
+#bar button:hover,#bar button:focus-visible{border-color:var(--ac);outline:2px solid var(--ac);outline-offset:1px}
+#bar label{display:flex;align-items:center;gap:8px}
+#tm{width:min(220px,40vw);accent-color:var(--ac)}
+#tl{min-width:3.2em}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div id="hd" class="p"><b>La Sorbonne</b><span>Rectangular palace around the Cour d’honneur, with the Chapelle Sainte‑Ursule. Drag to orbit, scroll to zoom.</span></div>
+<div id="bar" class="p">
+<span id="vw"><button data-v="aerial">Aerial</button> <button data-v="front">Rue des Écoles</button> <button data-v="court">Courtyard</button> <button data-v="chapel">Chapel</button> <button data-v="place">Place de la Sorbonne</button> <button data-v="dome">Dome</button> <button data-v="tower">Observatory</button></span>
+<label>Time <input id="tm" type="range" min="0" max="24" step=".05" value="16.6"><span id="tl"></span></label>
+<label><input id="ar" type="checkbox" checked> Auto‑orbit</label></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const $=id=>document.getElementById(id),rnd=(a,b)=>a+Math.random()*(b-a),PI=Math.PI;
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.setSize(innerWidth,innerHeight);
+R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;R.outputEncoding=THREE.sRGBEncoding;R.toneMapping=THREE.ACESFilmicToneMapping;
+document.body.appendChild(R.domElement);
+const scene=new THREE.Scene();scene.fog=new THREE.Fog(0x9cc3e6,220,700);
+const cam=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.5,900);
+const ctl=new THREE.OrbitControls(cam,R.domElement);ctl.enableDamping=true;ctl.maxPolarAngle=PI/2.03;ctl.minDistance=5;ctl.maxDistance=340;ctl.autoRotateSpeed=.6;
+
+function tex(sz,fn,rx,ry){const c=document.createElement('canvas');c.width=c.height=sz;fn(c.getContext('2d'),sz);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;if(rx)t.repeat.set(rx,ry||rx);t.anisotropy=8;t.encoding=THREE.sRGBEncoding;return t}
+const stoneT=tex(256,(g,s)=>{g.fillStyle='#d9cdb2';g.fillRect(0,0,s,s);
+ for(let i=0;i<3500;i++){g.fillStyle=`rgba(${rnd(90,150)|0},${rnd(80,120)|0},${rnd(60,100)|0},${rnd(.03,.1)})`;g.fillRect(rnd(0,s),rnd(0,s),rnd(1,5),rnd(1,4))}
+ g.strokeStyle='rgba(90,75,55,.38)';g.lineWidth=2;
+ for(let r=0;r<5;r++){const y=r*51.2;g.beginPath();g.moveTo(0,y);g.lineTo(s,y);g.stroke();for(let x=r%2?0:64;x<s;x+=128){g.beginPath();g.moveTo(x,y);g.lineTo(x,y+51.2);g.stroke()}}});
+const cob=(g,s)=>{g.fillStyle='#4f4a43';g.fillRect(0,0,s,s);for(let y=0;y<16;y++)for(let x=0;x<16;x++){const l=rnd(100,140)|0;g.fillStyle=`rgb(${l},${l-5},${l-12})`;g.fillRect(((x*16+(y%2)*8)%256)+1,y*16+1,13,13)}};
+const slateT=tex(128,(g,s)=>{g.fillStyle='#4b535e';g.fillRect(0,0,s,s);g.strokeStyle='rgba(0,0,0,.38)';for(let y=0;y<s;y+=16){g.beginPath();g.moveTo(0,y);g.lineTo(s,y);g.stroke();for(let x=(y/16%2)*8;x<s;x+=16){g.beginPath();g.moveTo(x,y);g.lineTo(x,y+16);g.stroke()}}},.25);
+const clockT=tex(256,(g,s)=>{g.fillStyle='#f4efe0';g.beginPath();g.arc(128,128,124,0,7);g.fill();g.lineWidth=9;g.strokeStyle='#b8923a';g.stroke();
+ g.fillStyle='#222';g.font='bold 26px serif';g.textAlign='center';g.textBaseline='middle';
+ ['XII','I','II','III','IV','V','VI','VII','VIII','IX','X','XI'].forEach((n,i)=>g.fillText(n,128+Math.sin(i*PI/6)*92,128-Math.cos(i*PI/6)*92));
+ g.lineWidth=8;g.lineCap='round';g.beginPath();g.moveTo(128,128);g.lineTo(128-52,128-30);g.moveTo(128,128);g.lineTo(128+34,128-70);g.stroke()});
+const M=(o)=>new THREE.MeshStandardMaterial(o);
+const stone=M({map:stoneT,roughness:.92}),stone2=M({color:0xe9e0c8,roughness:.85}),roofM=M({map:slateT,roughness:.55,metalness:.15}),
+lead=M({color:0x7d8d97,roughness:.4,metalness:.5}),dark=M({color:0x2a2420,roughness:.8}),bronze=M({color:0x4d5a47,roughness:.45,metalness:.6}),
+gl=[0,1].map(()=>M({color:0x22313f,roughness:.15,metalness:.6,emissive:0xffc46b,emissiveIntensity:0})),
+lampM=M({color:0xfff2c0,emissive:0xffd88a,emissiveIntensity:0}),clockM=M({map:clockT,roughness:.4,emissive:0xffffff,emissiveMap:clockT,emissiveIntensity:0}),
+trunkM=M({color:0x4a3b2c,roughness:1}),leafM=M({color:0x587a38,roughness:1,flatShading:true});
+
+function put(m,x,y,z,p){m.position.set(x,y,z);(p||scene).add(m);return m}
+function bx(w,h,d,m,x=0,y=0,z=0,p){const g=new THREE.BoxGeometry(w,h,d),uv=g.attributes.uv,s=6,D=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
+ for(let f=0;f<6;f++)for(let i=0;i<4;i++){const k=f*4+i;uv.setXY(k,uv.getX(k)*D[f][0]/s,uv.getY(k)*D[f][1]/s)}
+ return put(new THREE.Mesh(g,m),x,y+h/2,z,p)}
+const cyl=(r1,r2,h,m,x,y,z,p,seg=24)=>put(new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,seg),m),x,y+h/2,z,p);
+
+const acc=new Map();
+function part(geo,mat,p,x,y,z,rx){p.updateWorldMatrix(true,false);const m=p.matrixWorld.clone().multiply(new THREE.Matrix4().makeTranslation(x,y,z));if(rx)m.multiply(new THREE.Matrix4().makeRotationX(rx));
+ const g=geo.toNonIndexed();g.applyMatrix4(m);let a=acc.get(mat);if(!a)acc.set(mat,a={p:[],n:[],u:[]});
+ for(const v of g.attributes.position.array)a.p.push(v);for(const v of g.attributes.normal.array)a.n.push(v);for(const v of g.attributes.uv.array)a.u.push(v)}
+function flush(){acc.forEach((a,mat)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(a.p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(a.n,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(a.u,2));const m=new THREE.Mesh(g,mat);m.userData.nc=1;scene.add(m)});acc.clear()}
+function win(p,x,y,h,arch){const w=1.7,m=gl[Math.random()<.5?0:1],B=(a,b,c)=>new THREE.BoxGeometry(a,b,c);
+ part(B(w+.45,h+.25,.15),stone2,p,x,y+h/2+.02,-.01);part(B(w,h,.3),m,p,x,y+h/2,.03);part(B(w+.7,.3,.75),stone2,p,x,y-.15,.2);
+ if(arch){part(new THREE.CylinderGeometry(w/2,w/2,.3,14),m,p,x,y+h,.03,PI/2);part(B(.1,h,.36),stone2,p,x,y+h/2,.05)}}
+function faces(g,w,l,rows,skip){const bw=4.5,n=Math.floor(l/bw);[1,-1].forEach(s=>{const p=new THREE.Group();p.position.x=s*w/2;p.rotation.y=s*PI/2;g.add(p);
+ for(let i=0;i<n;i++){const x=(i-(n-1)/2)*bw;if(skip&&skip(s,x))continue;rows.forEach(r=>win(p,x,...r))}})}
+function roof(w,l,y,p){const sh=new THREE.Shape(),a=w/2+.5;
+ sh.moveTo(-a,0);sh.lineTo(a,0);sh.lineTo(a-1.4,4.6);sh.lineTo(a-3.4,6.4);sh.lineTo(-a+3.4,6.4);sh.lineTo(-a+1.4,4.6);sh.closePath();
+ const g=new THREE.ExtrudeGeometry(sh,{depth:l+1,bevelEnabled:false});g.translate(0,0,-(l+1)/2);
+ const m=put(new THREE.Mesh(g,roofM),0,y,0,p),bw=4.5,n=Math.floor(l/bw);
+ for(let i=0;i<n;i++){const z=(i-(n-1)/2)*bw;[1,-1].forEach(s=>{part(new THREE.BoxGeometry(1.4,1.8,1.4),stone2,m,s*(a-.8),1.8,z);part(new THREE.BoxGeometry(.12,1.1,.9),gl[i%2],m,s*(a-.8+.7),1.75,z)})}
+ for(let i=0;i<Math.floor(l/13);i++)bx(1.2,3.4,1.8,stone2,rnd(-1,1),5.4,(i-(Math.floor(l/13)-1)/2)*13,m)}
+function block(x,z,w,l,ry,skip,h=14){const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;scene.add(g);
+ bx(w,h,l,stone,0,0,0,g);bx(w+.5,1,l+.5,stone2,0,0,0,g);bx(w+.3,.3,l+.3,stone2,0,4.9,0,g);bx(w+.3,.3,l+.3,stone2,0,9.4,0,g);
+ bx(w+.9,.7,l+.9,stone2,0,h-.6,0,g);roof(w,l,h,g);
+ faces(g,w,l,h>17?[[.8,3.8,1],[5.6,3.6,1],[10,3.2,1],[14.4,2.8,0]]:[[.8,3.8,1],[5.6,3.6,1],[10,2.8,0]],skip)}
+
+// ground
+const ground=put(new THREE.Mesh(new THREE.PlaneGeometry(700,700),M({map:tex(256,cob,90),roughness:1,color:0x9a9488})),0,0,0);ground.rotation.x=-PI/2;ground.userData.nc=1;
+const ct=tex(256,cob,27,50),court=put(new THREE.Mesh(new THREE.PlaneGeometry(110,200),M({map:ct,roughness:.95,color:0xe0d8c8})),7,.03,0);court.rotation.x=-PI/2;court.userData.nc=1;
+// ~110 x 200 m, long axis N-S. The chapel is on the WEST side: portico onto the Cour d'honneur (north), façade onto Place de la Sorbonne (west)
+block(7,-92,16,108,PI/2,(s,x)=>s>0&&Math.abs(x-27)<5,19);   // Rue des Écoles front
+block(7,-70.5,27,108,PI/2,null,16);                          // north palace
+block(-44,-49,8,102,0,null,15);block(-44,60,8,80,0,null,15); // west wing (gap = chapel nave)
+block(-35,2.2,10,4.5,0,null,15);block(-5,10.5,10,19,0,null,14); // either side of the chapel
+block(7,-18.5,14,77,0,null,17);                              // east side of the Cour d'honneur
+block(55,0,14,200,0,null,17);                                // Rue Saint-Jacques wing
+block(31,-30,8,34,PI/2,null,15);block(31,0,8,34,PI/2,null,16); // east courts
+block(7,30,10,110,PI/2,null,14);block(7,62,10,110,PI/2,null,16);block(7,95,10,110,PI/2,null,15);
+const gate=new THREE.Group();gate.position.set(-20,0,-100.1);scene.add(gate);
+bx(5.6,6.6,.3,dark,0,0,0,gate).userData.nc=1;put(new THREE.Mesh(new THREE.CylinderGeometry(2.8,2.8,.3,24),dark),0,6.6,0,gate).rotation.x=PI/2;
+[-4,4].forEach(x=>bx(.9,12.5,.8,stone2,x,0,-.2,gate));bx(9.6,.6,1,stone2,0,12.5,-.2,gate);bx(7,.4,.7,stone2,0,6.8,-.1,gate);
+
+// chapel
+const ch=new THREE.Group();ch.position.set(-20,0,1);ch.rotation.y=PI;scene.add(ch);
+bx(21,.7,7.5,stone2,0,0,3.75,ch);bx(22.5,.35,8.5,stone2,0,0,4.2,ch);
+bx(20,17,10,stone,0,0,-5,ch);
+win(ch,-6.5,2.5,6,1);win(ch,6.5,2.5,6,1);
+bx(3.2,6.2,.3,dark,0,.7,.03,ch).userData.nc=1;put(new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,.3,20),dark),0,6.9,.03,ch).rotation.x=PI/2;
+const colH=10.5;
+for(let i=0;i<6;i++){const x=-8+i*3.2;
+ cyl(.55,.65,colH,stone2,x,1.0,6.2,ch,24);bx(1.7,.35,1.7,stone2,x,.7,6.2,ch);bx(1.9,.9,1.9,stone2,x,1.0+colH,6.2,ch);bx(2.1,.25,2.1,stone2,x,1.9+colH,6.2,ch);
+ bx(1.1,colH,.5,stone2,x,1,.5,ch);bx(1.5,.8,.7,stone2,x,1+colH,.5,ch)}
+bx(20.8,1.9,7.4,stone2,0,12.15,3.7,ch);
+{const s=new THREE.Shape();s.moveTo(-10.4,0);s.lineTo(10.4,0);s.lineTo(0,3.7);s.closePath();const g=new THREE.ExtrudeGeometry(s,{depth:7.4,bevelEnabled:false});
+ put(new THREE.Mesh(g,stone2),0,14.05,0,ch);bx(20,1,.5,stone2,0,14.05,-.3,ch)}
+bx(21,3,6,stone2,0,17,-4,ch);
+// drum + dome
+const dz=-9.5;cyl(7.4,7.4,8.5,stone,0,17,dz,ch,48);
+for(let i=0;i<8;i++){const a=i*PI/4,pg=new THREE.Group();pg.position.set(0,0,dz);pg.rotation.y=a;ch.add(pg);const q=new THREE.Group();q.position.z=7.35;pg.add(q);win(q,0,19.3,4.4,1);
+ const pg2=new THREE.Group();pg2.position.set(0,0,dz);pg2.rotation.y=a+PI/8;ch.add(pg2);bx(.9,8.5,.7,stone2,0,17,7.35,pg2).userData.nc=1}
+cyl(8.1,8.1,.9,stone2,0,25.4,dz,ch,48);
+const dome=put(new THREE.Mesh(new THREE.SphereGeometry(7.7,48,24,0,2*PI,0,PI/2),lead),0,26.3,dz,ch);dome.scale.y=1.3;
+for(let i=0;i<12;i++){const r=put(new THREE.Mesh(new THREE.TorusGeometry(7.75,.13,6,28,PI),stone2),0,26.3,dz,ch);r.scale.y=1.3;r.rotation.y=i*PI/6;r.userData.nc=1}
+cyl(1.5,1.7,3.6,stone2,0,36.2,dz,ch,16);put(new THREE.Mesh(new THREE.SphereGeometry(1.6,16,8,0,2*PI,0,PI/2),lead),0,39.8,dz,ch);
+cyl(.1,.5,2.2,lead,0,41.2,dz,ch,8);bx(.15,2,.15,lead,0,43.1,dz,ch);bx(1,.15,.15,lead,0,44.3,dz,ch);
+
+// chapel west arm (nave) + west façade: Corinthian columns below, pilasters and pediment above
+bx(26,15,15,stone,15,0,-9.5,ch);
+const wf=new THREE.Group();wf.position.set(28,0,-9.5);wf.rotation.y=PI/2;ch.add(wf);
+bx(17,.6,4.6,stone2,0,0,2.3,wf);
+for(let i=0;i<4;i++){const x=-5.4+i*3.6;cyl(.45,.52,7.2,stone2,x,.6,3.4,wf,20);bx(1.4,.7,1.4,stone2,x,7.8,3.4,wf);bx(1.2,7.2,.5,stone2,x,.6,.3,wf);bx(.9,5,.5,stone2,x,9.9,.1,wf)}
+bx(15.6,1.4,4.4,stone2,0,8.5,2.2,wf);bx(15.6,.8,1.2,stone2,0,14.9,.4,wf);
+{const s2=new THREE.Shape();s2.moveTo(-7.8,0);s2.lineTo(7.8,0);s2.lineTo(0,3);s2.closePath();put(new THREE.Mesh(new THREE.ExtrudeGeometry(s2,{depth:1.4,bevelEnabled:false}),stone2),0,15.7,-.2,wf)}
+bx(2.8,5.4,.3,dark,0,.6,.45,wf).userData.nc=1;
+// Astronomy Tower on the Rue Saint-Jacques wing: slim shaft, two green-patina domes (~39 m)
+const patina=M({color:0x6fa598,roughness:.45,metalness:.45});
+const tw=new THREE.Group();tw.position.set(55,0,-30);scene.add(tw);
+bx(7,28,7,stone,0,0,0,tw);bx(7.8,.7,7.8,stone2,0,27.3,0,tw);bx(7.4,.5,7.4,stone2,0,18,0,tw);
+for(let k=0;k<4;k++){const p=new THREE.Group();p.rotation.y=k*PI/2;p.position.set(Math.sin(k*PI/2)*3.5,0,Math.cos(k*PI/2)*3.5);tw.add(p);win(p,0,19.5,5,1);win(p,0,24.2,2.6,0)}
+cyl(3.2,3.3,4,stone,0,28,0,tw,32);cyl(3.6,3.6,.5,stone2,0,31.5,0,tw,32);
+put(new THREE.Mesh(new THREE.SphereGeometry(3.5,36,18,0,2*PI,0,PI/2),patina),0,32,0,tw);
+cyl(1.8,2,1.8,stone2,0,35.5,0,tw,24);put(new THREE.Mesh(new THREE.SphereGeometry(2,28,14,0,2*PI,0,PI/2),patina),0,37.3,0,tw);
+cyl(.06,.06,2.5,dark,0,39.3,0,tw,6);
+
+// statues, trees, lamps
+[[-34,-12],[-6,-12]].forEach(([x,z])=>{bx(2.4,3,2.4,stone2,x,0,z);cyl(.5,.7,3.4,bronze,x,3,z,null,10);put(new THREE.Mesh(new THREE.SphereGeometry(.5,12,10),bronze),x,6.8,z);bx(1.6,.5,.4,bronze,x,5.3,z+.5)});
+[[-36,-22],[-4,-22],[-36,-38],[-4,-38],[-36,-50],[-4,-50]].forEach(([x,z])=>{cyl(.3,.45,6,trunkM,x,0,z,null,8);for(let i=0;i<4;i++)put(new THREE.Mesh(new THREE.IcosahedronGeometry(rnd(2.2,3),1),leafM),x+rnd(-1.5,1.5),rnd(7,9.5),z+rnd(-1.5,1.5))});
+const pls=[];[[-38,-14],[-2,-14],[-38,-40],[-2,-40]].forEach(([x,z],i)=>{cyl(.12,.18,5.2,dark,x,0,z,null,8);put(new THREE.Mesh(new THREE.SphereGeometry(.45,12,10),lampM),x,5.5,z);
+ if(i%2==0||1){const l=new THREE.PointLight(0xffc46b,0,34,1.6);l.position.set(x*.8,6,z);scene.add(l);pls.push(l)}});
+// city backdrop
+const cm=()=>M({color:new THREE.Color().setHSL(.1,rnd(.15,.3),rnd(.62,.8)),roughness:.95});
+function city(x,z){const h=rnd(17,25),g=new THREE.Group();g.position.set(x,0,z);scene.add(g);bx(40,h,40,cm(),0,0,0,g);bx(38,6,38,roofM,0,h,0,g)}
+const xs=[...Array(11)].map((_,i)=>-220+46*i);
+[-1,1].forEach(q=>[134,180,226].forEach(d=>xs.forEach(x=>city(x,q*d))));
+[96,142,188,234,-82,-128,-174,-220].forEach(x=>[-92,-46,0,46,92].forEach(z=>city(x,z)));
+
+// lights
+const hemi=new THREE.HemisphereLight(0xcfe3ff,0x8a7f6a,.6);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff0d6,2.4);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);
+Object.assign(sun.shadow.camera,{left:-135,right:135,top:135,bottom:-135,near:1,far:420});sun.shadow.bias=-.0004;scene.add(sun,sun.target);
+const face=new THREE.PointLight(0xffb86b,0,50,1.5);face.position.set(-20,7,-16);scene.add(face);
+flush();scene.traverse(o=>{if(o.isMesh){o.receiveShadow=true;o.castShadow=!o.userData.nc}});
+
+const cDay=new THREE.Color(0x9cc3e6),cDusk=new THREE.Color(0xf2a76d),cNight=new THREE.Color(0x070b16),cw=new THREE.Color(0xfff0d6),co=new THREE.Color(0xffa860);
+function setTime(t){const a=(t-6)/12*PI,el=Math.sin(a),e=Math.max(el,0),c=new THREE.Color();
+ if(el>.25)c.copy(cDay);else if(el>0)c.copy(cDusk).lerp(cDay,el/.25);else c.copy(cNight).lerp(cDusk,Math.max(0,1+el/.17));
+ scene.background=c;scene.fog.color.copy(c);
+ sun.position.set(Math.cos(a)*150,Math.max(el*150,-20)+8,70);sun.intensity=e<.02?0:Math.min(2.6,e*4);
+ sun.color.copy(co).lerp(cw,Math.min(1,e*3));
+ hemi.intensity=.14+.55*Math.min(1,e*2.5);
+ const lit=Math.min(1,Math.max(0,1-(el+.02)/.22));
+ gl[0].emissiveIntensity=lit*1.7;gl[1].emissiveIntensity=lit*.35;lampM.emissiveIntensity=lit*2.2;clockM.emissiveIntensity=lit*.55;
+ pls.forEach(l=>l.intensity=lit*1.6);face.intensity=lit*3;R.toneMappingExposure=.95+lit*.25;
+ const h=Math.floor(t)%24,m=Math.round((t%1)*60)%60;$('tl').textContent=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')}
+$('tm').oninput=e=>setTime(+e.target.value);setTime(+$('tm').value);
+
+const V={aerial:[[-165,150,-210],[7,5,-5]],front:[[-20,15,-165],[-20,10,-100]],court:[[-20,5.5,-52],[-20,12,2]],chapel:[[-4,7,-14],[-20,15,3]],place:[[-92,9,10],[-48,13,10]],dome:[[22,46,-44],[-20,30,10]],tower:[[118,26,-36],[55,24,-30]]};
+let tw2=null;function go(k){const[p,t]=V[k];tw2={t:0,p0:cam.position.clone(),t0:ctl.target.clone(),p1:new THREE.Vector3(...p),t1:new THREE.Vector3(...t)}}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>go(b.dataset.v));
+$('ar').onchange=e=>ctl.autoRotate=e.target.checked;ctl.autoRotate=true;
+cam.position.set(...V.aerial[0]);ctl.target.set(...V.aerial[1]);
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)});
+const clk=new THREE.Clock();
+(function loop(){requestAnimationFrame(loop);const dt=Math.min(clk.getDelta(),.1);
+ if(tw2){tw2.t=Math.min(1,tw2.t+dt/1.8);const e=tw2.t*tw2.t*(3-2*tw2.t);cam.position.lerpVectors(tw2.p0,tw2.p1,e);ctl.target.lerpVectors(tw2.t0,tw2.t1,e);if(tw2.t>=1)tw2=null}
+ ctl.update();R.render(scene,cam)})();
+</script></body></html>
