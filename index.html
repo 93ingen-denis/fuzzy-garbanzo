@@ -61,18 +61,36 @@ async function getJSON(url, ms = 12000) {
   const t = setTimeout(() => { if (ctl) ctl.abort(); }, ms);
   try {
     const r = await fetch(url, ctl ? { signal: ctl.signal, cache: "no-store" } : { cache: "no-store" });
-    if (!r.ok) throw new Error("HTTP " + r.status);
+    if (!r.ok) { const e = new Error("HTTP " + r.status); e.status = r.status; throw e; }
     return await r.json();
   } finally { clearTimeout(t); }
 }
 const clean = s => String(s || "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
   .replace(/&#0?39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
 
+// Cache of rss2json responses, keyed by feed URL, so lines sharing a feed
+// and repeated refreshes don't spend the free quota.
+const rssCache = new Map(); // url -> { t, d }
+const RSS_TTL = 15 * 60 * 1000;
+
+async function rssRaw(url) {
+  const hit = rssCache.get(url);
+  if (hit && Date.now() - hit.t < RSS_TTL) return hit.d;
+  try {
+    const d = await getJSON("https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(url));
+    rssCache.set(url, { t: Date.now(), d });
+    return d;
+  } catch (e) {
+    // Rate-limited or failed: fall back to the last good copy if we have one
+    if (hit) return hit.d;
+    throw e;
+  }
+}
+
 // RSS through rss2json. If maxAgeH is set, items older than that are dropped,
-// and the source is treated as failed when nothing fresh remains so the
-// next fallback runs.
+// and the source counts as failed when nothing fresh remains.
 async function rss(url, n = 8, maxAgeH = 0) {
-  const d = await getJSON("https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(url));
+  const d = await rssRaw(url);
   if (d.status !== "ok" || !d.items || !d.items.length) throw new Error("empty feed");
   let items = d.items;
   if (maxAgeH) {
@@ -227,9 +245,17 @@ function setText(L, text) {
 }
 async function update(L) {
   clearTimeout(L.timer);
-  try { const t = await L.fn(); L.ok = true; L.last = Date.now(); if (t !== L.text) setText(L, t); }
-  catch (e) { if (!L.ok) setText(L, "Unavailable (" + (e && e.message || e) + ") - retrying"); }
-  L.timer = setTimeout(() => update(L), (L.ok ? L.every : 60) * 1000);
+  let delay = L.ok ? L.every : 60;
+  try {
+    const t = await L.fn();
+    L.ok = true; L.last = Date.now();
+    if (t !== L.text) setText(L, t);
+  } catch (e) {
+    if (!L.ok) setText(L, "Unavailable (" + (e && e.message || e) + ") - retrying");
+    // Rate-limited: wait much longer before trying again
+    if (e && e.status === 429) delay = Math.max(delay, 600);
+  }
+  L.timer = setTimeout(() => update(L), delay * 1000);
 }
 LINES.forEach(update);
 // iOS freezes timers while the page is in the background: refresh stale lines on return.
@@ -242,7 +268,15 @@ document.getElementById("pause").onclick = e => { document.body.classList.toggle
   e.target.textContent = document.body.classList.contains("paused") ? "Resume" : "Pause"; };
 document.getElementById("slower").onclick = () => { speed = Math.max(20, speed - 15); updSpeed(); };
 document.getElementById("faster").onclick = () => { speed = Math.min(300, speed + 15); updSpeed(); };
-document.getElementById("refresh").onclick = () => LINES.forEach(update);
+
+// Refresh is limited to once every 2 minutes so it can't trigger a burst of requests
+let lastManualRefresh = 0;
+document.getElementById("refresh").onclick = () => {
+  if (Date.now() - lastManualRefresh < 120000) return;
+  lastManualRefresh = Date.now();
+  LINES.forEach(update);
+};
+
 setInterval(() => { document.getElementById("clock").textContent =
   new Date().toLocaleString("en-GB", { weekday: "short", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }); }, 1000);
 updSpeed();
