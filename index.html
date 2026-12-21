@@ -68,11 +68,23 @@ async function getJSON(url, ms = 12000) {
 const clean = s => String(s || "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
   .replace(/&#0?39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
 
-// RSS through rss2json (a free converter that allows browser access)
-async function rss(url, n = 8) {
+// RSS through rss2json. If maxAgeH is set, items older than that are dropped,
+// and the source is treated as failed when nothing fresh remains so the
+// next fallback runs.
+async function rss(url, n = 8, maxAgeH = 0) {
   const d = await getJSON("https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(url));
   if (d.status !== "ok" || !d.items || !d.items.length) throw new Error("empty feed");
-  return d.items.slice(0, n).map(i => clean(i.title)).filter(Boolean).join(SEP);
+  let items = d.items;
+  if (maxAgeH) {
+    const cutoff = Date.now() - maxAgeH * 3600000;
+    // rss2json pubDate is UTC, formatted "YYYY-MM-DD HH:MM:SS"
+    items = items.filter(i => {
+      const t = Date.parse(String(i.pubDate || "").replace(" ", "T") + "Z");
+      return !isNaN(t) && t >= cutoff;
+    });
+    if (!items.length) throw new Error("stale feed");
+  }
+  return items.slice(0, n).map(i => clean(i.title)).filter(Boolean).join(SEP);
 }
 const gnews = (q, hl = "en-US", gl = "US", ceid = "US:en", n = 8) =>
   rss(`https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=${hl}&gl=${gl}&ceid=${ceid}`, n);
@@ -107,7 +119,7 @@ function skyToday() {
   return `${date} - Sun in ${cap(SIGNS[si])} ${GLYPH[si]} - Moon in ${cap(SIGNS[mi])} ${GLYPH[mi]} (${phase}, ${Math.round(illum)}% lit)`;
 }
 
-// ---------- the ten lines ----------
+// ---------- the lines ----------
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const WMO = {0:"Clear",1:"Mostly clear",2:"Partly cloudy",3:"Overcast",45:"Fog",48:"Rime fog",51:"Light drizzle",53:"Drizzle",
   55:"Heavy drizzle",56:"Freezing drizzle",57:"Freezing drizzle",61:"Light rain",63:"Rain",65:"Heavy rain",66:"Freezing rain",
@@ -117,22 +129,22 @@ const LEB_SITES = ["naharnet.com","today.lorientlejour.com","dailystar.com.lb","
 
 const LINES = [
   { num: 1, tag: "INTL", color: 0, every: 600, fn: () => firstOk(
-      () => rss("http://feeds.bbci.co.uk/news/world/rss.xml"),
+      () => rss("http://feeds.bbci.co.uk/news/world/rss.xml", 8, 36),
       () => gnews("world news when:1d")) },
   { num: 2, tag: "FRANCE", color: 1, every: 600, fn: () => firstOk(
-      () => rss("https://www.francetvinfo.fr/titres.rss"),
-      () => rss("https://www.lemonde.fr/rss/une.xml"),
+      () => rss("https://www.francetvinfo.fr/titres.rss", 8, 36),
+      () => rss("https://www.lemonde.fr/rss/une.xml", 8, 36),
       () => gnews("actualités France when:1d", "fr", "FR", "FR:fr")) },
   { num: 3, tag: "LIBAN", color: 2, every: 900, fn: () => firstOk(
       () => gnews("(" + LEB_SITES.map(s => "site:" + s).join(" OR ") + ") when:2d", "en", "LB", "LB:en"),
       () => gnews("(site:lorientlejour.com OR site:lbcgroup.tv) when:2d", "fr", "LB", "LB:fr"),
       () => gnews("Liban Beyrouth actualité when:1d", "fr", "LB", "LB:fr")) },
   { num: 4, tag: "JAPAN", color: 3, every: 600, fn: () => firstOk(
-      () => rss("https://www3.nhk.or.jp/rss/news/cat0.xml"),
-      () => gnews("日本 ニュース", "ja", "JP", "JP:ja")) },
+      () => rss("https://www3.nhk.or.jp/rss/news/cat0.xml", 8, 48),
+      () => gnews("日本 ニュース when:1d", "ja", "JP", "JP:ja")) },
   { num: 5, tag: "ECON", color: 4, every: 900, fn: () => firstOk(
       () => gnews("global economy when:1d"),
-      () => rss("http://feeds.bbci.co.uk/news/business/rss.xml")) },
+      () => rss("http://feeds.bbci.co.uk/news/business/rss.xml", 8, 36)) },
   { num: 6, tag: "MARKET", color: 5, every: 300, fn: async () => {
       const parts = [];
       try { const g = await getJSON("https://api.gold-api.com/price/XAU", 8000);
@@ -143,12 +155,12 @@ const LINES = [
       catch (e) { parts.push("EUR/USD n/a"); parts.push("USD/JPY n/a"); }
       let news = "";
       try { news = await firstOk(
-        () => rss("https://search.cnbc.com/rs/search/combinedcombinedcms/view.xml?partnerId=wrss01&id=10000664", 6),
+        () => rss("https://search.cnbc.com/rs/search/combinedcombinedcms/view.xml?partnerId=wrss01&id=10000664", 6, 36),
         () => gnews("stock markets when:1d", "en-US", "US", "US:en", 6)); } catch (e) {}
       return parts.concat(news ? [news] : []).join(SEP);
     } },
   { num: 7, tag: "SPACE", color: 0, every: 1800, fn: () => firstOk(
-      () => rss("https://www.nasa.gov/news-release/feed/"),
+      () => rss("https://www.nasa.gov/news-release/feed/", 8, 72),
       () => gnews("astronomy OR telescope OR asteroid when:3d")) },
   { num: 8, tag: "WEATHR", color: 1, every: 900, fn: async () => {
       const cities = [["PARIS", 48.8566, 2.3522], ["MONTPELLIER", 43.6108, 3.8767], ["TOKYO", 35.6762, 139.6503]];
@@ -170,7 +182,7 @@ const LINES = [
         new Date(x.properties.time).toISOString().substr(11, 5) + " UTC").join(SEP);
     } },
   { num: 10, tag: "STARS", color: 3, every: 3600, fn: async () => {
-      const sky = skyToday();               // always correct for today
+      const sky = skyToday();
       const today = new Date();
       const todayKey = `${MONTHS[today.getMonth()]} ${String(today.getDate()).padStart(2,"0")}, ${today.getFullYear()}`;
       const alt = `${MONTHS[today.getMonth()]} ${today.getDate()}, ${today.getFullYear()}`;
