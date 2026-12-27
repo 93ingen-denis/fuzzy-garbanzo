@@ -1,0 +1,114 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Brass astrolabe in 3D</title>
+<meta name="claude:search" content="An interactive 3D brass planispheric astrolabe. Rotate it, separate its layers, turn the rete and swap latitude plates.">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);color-scheme:dark}
+html,body{height:100%;margin:0}body{background:#13223a;color:#f0dfb4;font:15px Georgia,serif;display:flex;flex-direction:column}
+#v{flex:1;min-height:0;touch-action:none;cursor:grab}canvas{display:block}
+nav{display:flex;flex-wrap:wrap;gap:10px 20px;justify-content:center;padding:12px}
+button{font:inherit;color:inherit;background:none;border:1px solid #a8863f;border-radius:4px;padding:5px 10px}
+button[aria-pressed=true]{background:#d9b45f;color:#13223a}
+@media (max-width:640px){body{font-size:14px}#v{min-height:260px}nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 12px}nav label{display:flex;flex-direction:column;min-width:0}#p{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center}button,select,input{min-height:44px;font-size:16px!important;min-width:0;width:auto}input[type=range]{width:100%}#f,#s{align-self:end}}
+</style>
+<div id="v">Loading the astrolabe…</div>
+<output id="o" style="text-align:center;padding:4px 10px"></output>
+<nav>
+<label>Date <input id="d" type="date" value="2026-12-27" style="font:inherit"></label>
+<label>Sight on <select id="b" style="font:inherit"></select></label>
+<label>Alidade altitude <input id="h" type="range" min="0" max="90" step="0.5" value="20"></label>
+<select id="s" style="font:inherit" aria-label="Side of meridian"><option value="-1">rising, east</option><option value="1">setting, west</option></select>
+<button id="f" type="button">Flip to other side</button>
+<label>Separate layers <input id="x" type="range" min="0" max="100" value="0"></label>
+<label>Turn rete <input id="t" type="range" min="0" max="360" step="0.1" value="0"></label>
+<span id="p">Plate </span>
+</nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const v=document.getElementById('v'),D=Math.PI/180,T=THREE;
+try{
+const R=new T.WebGLRenderer({antialias:true,alpha:true});v.textContent='';v.appendChild(R.domElement);
+R.setPixelRatio(Math.min(devicePixelRatio,2));
+const S=new T.Scene(),cam=new T.PerspectiveCamera(35,1,.1,100),all=new T.Group();S.add(all);
+S.add(new T.HemisphereLight(0xfff3d6,0x2a2010,.85));
+const sun=new T.DirectionalLight(0xffffff,.7);sun.position.set(-4,6,8);S.add(sun);
+const mat=c=>new T.MeshStandardMaterial({color:c,metalness:.55,roughness:.38});
+const brass=mat(0xd9b45f),dark=mat(0x9a7630),light=mat(0xf0d68c);
+const layers=[0,1,2,3].map(()=>all.add(new T.Group())&&all.children[all.children.length-1]);
+const [back,pl,rete,rule]=layers;
+function put(g,geo,m,x=0,y=0,z=0){const o=new T.Mesh(geo,m);o.position.set(x,y,z);g.add(o);return o}
+const ex=(s,d)=>new T.ExtrudeGeometry(s,{depth:d,bevelEnabled:true,bevelSize:.012,bevelThickness:.012,bevelSegments:2,curveSegments:96});
+function ring(g,ro,ri,d,m,x=0,y=0,z=0){const s=new T.Shape();s.absarc(0,0,ro,0,7);const h=new T.Path();h.absarc(0,0,ri,0,7,true);s.holes.push(h);return put(g,ex(s,d),m,x,y,z)}
+function cyl(g,r,h,m,z){put(g,new T.CylinderGeometry(r,r,h,96),m,0,0,z).rotation.x=Math.PI/2}
+function bar(g,x1,y1,x2,y2,w,d,m,z){put(g,new T.BoxGeometry(Math.hypot(x2-x1,y2-y1),w,d),m,(x1+x2)/2,(y1+y2)/2,z).rotation.z=Math.atan2(y2-y1,x2-x1)}
+function canvas(draw){const c=document.createElement('canvas');c.width=c.height=1024;const g=c.getContext('2d');g.translate(512,512);g.strokeStyle=g.fillStyle='#3b2806';g.textAlign='center';g.textBaseline='middle';draw(g);const t=new T.CanvasTexture(c);t.anisotropy=8;return t}
+function face(g,r,tex,z){put(g,new T.RingGeometry(.09,r,96),new T.MeshStandardMaterial({map:tex,transparent:true,metalness:.3,roughness:.5}),0,0,z)}
+ring(back,2.55,.09,.16,dark,0,0,-.2);ring(back,2.55,2.04,.16,brass,0,0,-.04);
+face(back,2.54,canvas(g=>{const k=512/2.54;
+for(let i=0;i<360;i+=2){g.save();g.rotate(i*D);g.lineWidth=2;g.beginPath();g.moveTo(0,-2.5*k);g.lineTo(0,-(i%10?2.42:2.35)*k);g.stroke();if(!(i%30)){g.font='26px Georgia';g.fillText(i,0,-2.22*k)}g.restore()}
+'XII I II III IV V VI VII VIII IX X XI'.split(' ').forEach((n,i)=>{for(const j of[0,12]){g.save();g.rotate((i+j)*15*D+7.5*D);g.font='22px Georgia';g.fillText(n,0,-2.11*k);g.restore()}})}),.14);
+/* face sits on the rim; hide its centre behind the plate */
+const throne=new T.Shape();throne.moveTo(-.85,2.35);throne.quadraticCurveTo(-.5,2.75,-.3,2.65);throne.quadraticCurveTo(-.3,3.15,0,3.15);throne.quadraticCurveTo(.3,3.15,.3,2.65);throne.quadraticCurveTo(.5,2.75,.85,2.35);
+put(back,ex(throne,.16),brass,0,0,-.14);
+put(back,new T.TorusGeometry(.17,.055,16,48),dark,0,3.2,-.06);
+put(back,new T.TorusGeometry(.34,.06,16,64),light,0,3.65,-.06);
+function plateTex(lat){return canvas(g=>{const Rm=505,q=Rm/Math.tan(56.72*D),f=lat*D;
+const C=(x,y,r,w=2)=>{g.lineWidth=w;g.beginPath();g.arc(x,y,r,0,7);g.stroke()};
+g.fillStyle='#d9b45f';g.beginPath();g.arc(0,0,512,0,7);g.fill();g.fillStyle='#3b2806';
+g.save();g.beginPath();g.arc(0,0,Rm,0,7);g.clip();
+const alm=h=>{const d=Math.sin(f)+Math.sin(h*D);return[-q*Math.cos(f)/d,q*Math.cos(h*D)/d]};
+for(let h=0;h<90;h+=6){const a=alm(h);C(0,a[0],a[1],h?1.5:5)}
+const a=alm(0),z=-q*Math.tan((90-lat)/2*D),n=q*Math.tan((90+lat)/2*D),m=(z+n)/2,k=(n-z)/2;
+g.save();g.beginPath();g.arc(0,a[0],a[1],0,7);g.clip();
+for(let A=-75;A<=75;A+=15)C(k*Math.tan(A*D),m,k/Math.cos(A*D),1);g.restore();
+C(0,0,q,3);C(0,0,q*Math.tan(33.28*D),3);C(0,0,Rm,4);
+g.fillRect(-512,-1,1024,2);g.fillRect(-1,-512,2,1024);g.restore();
+g.font='30px Georgia';g.fillStyle='#3b2806';g.fillText(lat+'° N',0,440)})}
+ring(pl,2.02,.09,.06,brass);face(pl,2.01,plateTex(32.5),.07);
+const plane=pl.children[1];
+[['Babylon',32.5],['Alexandria',31.2],['Rome',41.9],['Paris',48.9]].forEach(([n,l],i)=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.setAttribute('aria-pressed',!i);
+b.onclick=()=>{lat=l;plane.material.map.dispose();plane.material.map=plateTex(l);document.querySelectorAll('#p button').forEach(o=>o.setAttribute('aria-pressed',o===b))};document.getElementById('p').append(b,' ')});
+const Re=1.98,q=Re/Math.tan(56.72*D),c=q*Math.tan(33.28*D),er=(Re+c)/2,ex0=(Re-c)/2;
+ring(rete,Re,Re-.09,.05,light);ring(rete,er,er-.17,.05,light,ex0,0);
+for(let i=0;i<360;i+=10){const u=Math.cos(i*D),w=Math.sin(i*D),l=i%30?.11:.17;bar(rete,ex0+u*(er-l),w*(er-l),ex0+u*er,w*er,.012,.01,dark,.066)}
+bar(rete,-1.93,0,1.93,0,.09,.05,light,.025);bar(rete,0,0,0,-1.93,.09,.05,light,.025);
+const stars=[['Vega',279.23,38.78],['Altair',297.7,8.87],['Arcturus',213.92,19.18],['Aldebaran',68.98,16.51],['Betelgeuse',88.79,7.41],['Sirius',101.29,-16.72],['Regulus',152.09,11.97],['Spica',201.3,-11.16],['Capella',79.17,46],['Deneb',310.36,45.28],['Procyon',114.83,5.22]];
+const at=(ra,dec)=>{const r=q*Math.tan((90-dec)/2*D);return[-r*Math.sin(ra*D),r*Math.cos(ra*D)]};
+stars.forEach(([n,ra,dec])=>{const[x,y]=at(ra,dec),a=Math.atan2(y,x),P=(r,o)=>[r*Math.cos(a+o),r*Math.sin(a+o)],r=Math.hypot(x,y),f=new T.Shape();
+f.moveTo(...P(Re-.04,.09));f.quadraticCurveTo(...P((Re+r)/2,0),x,y);f.quadraticCurveTo(...P((Re+r)/2,.09),...P(Re-.04,.2));put(rete,ex(f,.045),light);
+const l=new T.Sprite(new T.SpriteMaterial({map:canvas(g=>{g.font='180px Georgia';g.lineWidth=28;g.strokeStyle='#13223a';g.strokeText(n,0,0);g.fillStyle='#fff';g.fillText(n,0,0)})}));l.position.set(x,y,.13);l.scale.set(.8,.8,1);rete.add(l)});
+const sunBead=put(rete,new T.SphereGeometry(.09,24,16),new T.MeshStandardMaterial({color:0xffb020,emissive:0x885000}),0,0,.08);
+ring(rete,.2,.09,.05,brass,0,0,.02);
+bar(rule,-2.45,0,2.45,0,.14,.05,dark,0);
+for(const x of[-1.7,1.7])bar(rule,x-.04,0,x+.04,0,.24,.13,brass,.06);
+cyl(rule,.15,.09,light,.05);cyl(rule,.075,.8,dark,-.25);rule.rotation.z=-32*D;
+const bf=new T.Mesh(new T.RingGeometry(.09,2.54,96),new T.MeshStandardMaterial({metalness:.3,roughness:.5,map:canvas(g=>{const k=512/2.54;g.fillStyle='#d9b45f';g.beginPath();g.arc(0,0,512,0,7);g.fill();g.fillStyle='#3b2806';
+for(let i=0;i<360;i++){const a=i*D,h=Math.asin(Math.abs(Math.sin(a)))/D,r=i%5?2.42:2.33;g.lineWidth=2;g.beginPath();g.moveTo(Math.cos(a)*2.5*k,Math.sin(a)*2.5*k);g.lineTo(Math.cos(a)*r*k,Math.sin(a)*r*k);g.stroke();if(!(i%10)){g.font='26px Georgia';g.fillText(Math.round(h),Math.cos(a)*2.18*k,Math.sin(a)*2.18*k)}}})}));
+bf.position.z=-.225;bf.rotation.y=Math.PI;back.add(bf);
+const ali=new T.Group();ali.position.z=-.27;back.add(ali);
+bar(ali,-2.45,0,2.45,0,.16,.05,light,0);
+for(const x of[-2.1,2.1]){const f=new T.Shape();f.moveTo(0,-.14);f.lineTo(.42,-.14);f.lineTo(.42,.14);f.lineTo(0,.14);const o=new T.Path();o.absarc(.27,0,.055,0,7,true);f.holes.push(o);put(ali,ex(f,.05),brass,x,0,0).rotation.y=Math.PI/2}
+cyl(ali,.13,.08,dark,-.02);
+let lat=32.5,msg='';const $=i=>document.getElementById(i);
+['Sun',...stars.map(x=>x[0])].forEach(n=>$('b').add(new Option(n)));
+function sunPos(){const n=(Date.parse($('d').value||'2026-12-27')-Date.UTC(2000,0,1,12))/864e5+.5,g=(357.528+.9856003*n)*D,l=(280.46+.9856474*n+1.915*Math.sin(g)+.02*Math.sin(2*g))*D,e=23.44*D;return[Math.atan2(Math.cos(e)*Math.sin(l),Math.cos(l))/D,Math.asin(Math.sin(e)*Math.sin(l))/D]}
+const hm=h=>{const m=Math.round(((h%24)+24)%24*60)%1440;return String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+function solve(){const[sr,sd]=sunPos(),i=$('b').selectedIndex,[n,ra,dec]=i?stars[i-1]:['Sun',sr,sd],h=+$('h').value,f=lat*D,d=dec*D,c=(Math.sin(h*D)-Math.sin(f)*Math.sin(d))/(Math.cos(f)*Math.cos(d));
+if(Math.abs(c)>1){msg=n+' never reaches '+h+'° at this latitude.';return}
+const H=+$('s').value*Math.acos(c)/D,lst=(H+ra+720)%360;$('t').value=lst;msg=n+' at '+h+'°: local solar time '+hm(12+(lst-sr)/15)}
+let rx=-.35,ry=.35,dist=1,last;
+const xs=document.getElementById('x'),ts=document.getElementById('t');
+function draw(){const[sr,sd]=sunPos();sunBead.position.set(...at(sr,sd),.08);ali.rotation.z=-$('h').value*D;$('o').textContent=msg||'Set the alidade to the altitude you sighted.';const e=xs.value/100;[0,.17,.29,.4].forEach((z,i)=>layers[i].position.z=z+e*[-.9,0,.9,1.8][i]);rete.rotation.z=-ts.value*D;all.rotation.set(rx,ry,0);all.position.y=-.55;
+const w=v.clientWidth,h=v.clientHeight;R.setSize(w,h);cam.aspect=w/h;cam.position.z=Math.max(12,8.6/cam.aspect)*dist;cam.updateProjectionMatrix();R.render(S,cam)}
+const pts=new Map();const gap=()=>{const[a,b]=[...pts.values()];return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)};
+v.onpointerdown=e=>{pts.set(e.pointerId,e);v.setPointerCapture(e.pointerId)};
+v.onpointerup=v.onpointercancel=e=>pts.delete(e.pointerId);
+v.onpointermove=e=>{const p=pts.get(e.pointerId);if(!p)return;if(pts.size>1){const a=gap();pts.set(e.pointerId,e);dist=Math.min(1.8,Math.max(.5,dist*a/(gap()||1)))}else{ry+=(e.clientX-p.clientX)*.008;rx+=(e.clientY-p.clientY)*.008;pts.set(e.pointerId,e)}draw()};
+v.addEventListener('wheel',e=>{e.preventDefault();dist=Math.min(1.8,Math.max(.5,dist*(1+e.deltaY*.001)));draw()},{passive:false});
+new ResizeObserver(()=>draw()).observe(v);document.querySelector('nav').addEventListener('input',e=>{if(['d','b','h','s'].includes(e.target.id))solve();else if(e.target.id==='t')msg='Rete turned by hand: move the alidade to take a reading.';draw()});
+$('p').addEventListener('click',e=>{if(e.target.tagName==='BUTTON'){solve();draw()}});
+$('f').onclick=()=>{ry+=Math.PI;rx=-rx;draw()};
+solve();draw();
+}catch(e){v.textContent='The 3D view could not start. Check that WebGL is enabled, then reload.'}
+</script>
